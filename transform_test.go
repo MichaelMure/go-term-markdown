@@ -1,7 +1,6 @@
 package markdown
 
 import (
-	"regexp"
 	"testing"
 
 	md "github.com/gomarkdown/markdown"
@@ -10,12 +9,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
-
-var ansiCode = regexp.MustCompile("\x1b\\[[0-9;]*m")
-
-func stripANSI(s string) string {
-	return ansiCode.ReplaceAllString(s, "")
-}
 
 func parseDoc(t *testing.T, source string) ast.Node {
 	t.Helper()
@@ -112,6 +105,20 @@ func TestMarkTaskListItems(t *testing.T) {
 	third := list.GetChildren()[2].GetChildren()[0].(*ast.Paragraph)
 	require.IsType(t, &ast.Text{}, third.GetChildren()[0])
 	assert.Equal(t, "plain", string(third.GetChildren()[0].(*ast.Text).Literal))
+}
+
+func TestRenderStripsTerminalEscapes(t *testing.T) {
+	// escape sequences in the markdown content must not reach the output
+	output := string(Render("hello \x1b[31mred\x1b[0m world", 40, 0))
+	assert.NotContains(t, output, "\x1b[31m")
+	assert.Contains(t, output, "hello red world")
+
+	// code spans and links
+	output = string(Render("`code \x1b[31mred\x1b[0m`", 40, 0))
+	assert.NotContains(t, output, "\x1b[31m")
+
+	output = string(Render("[label](\x1b]8;;http://x.com\x07http://x.com\x1b\\)", 40, 0))
+	assert.NotContains(t, output, "\x1b]")
 }
 
 func TestOrderedListItemNumbering(t *testing.T) {

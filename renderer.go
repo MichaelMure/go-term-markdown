@@ -310,13 +310,13 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		if entering {
 			r.inlineAccumulator.WriteString("[")
 			if child := ast.GetFirstChild(node); child != nil {
-				r.inlineAccumulator.WriteString(string(child.AsLeaf().Literal))
+				r.inlineAccumulator.WriteString(stripANSI(string(child.AsLeaf().Literal)))
 			}
 			r.inlineAccumulator.WriteString("](")
-			r.inlineAccumulator.WriteString(Blue(string(node.Destination)))
+			r.inlineAccumulator.WriteString(Blue(stripANSI(string(node.Destination))))
 			if len(node.Title) > 0 {
 				r.inlineAccumulator.WriteString(" ")
-				r.inlineAccumulator.WriteString(string(node.Title))
+				r.inlineAccumulator.WriteString(stripANSI(string(node.Title)))
 			}
 			r.inlineAccumulator.WriteString(")")
 			return ast.SkipChildren
@@ -354,7 +354,7 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		if string(node.Literal) == "\n" {
 			break
 		}
-		content := string(node.Literal)
+		content := stripANSI(string(node.Literal))
 		if shouldCleanText(node) {
 			content = removeLineBreak(content)
 		}
@@ -387,10 +387,10 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		}
 
 	case *ast.Code:
-		r.inlineAccumulator.WriteString(BlueBgItalic(string(node.Literal)))
+		r.inlineAccumulator.WriteString(BlueBgItalic(stripANSI(string(node.Literal))))
 
 	case *ast.HTMLSpan:
-		r.inlineAccumulator.WriteString(Red(string(node.Literal)))
+		r.inlineAccumulator.WriteString(Red(stripANSI(string(node.Literal))))
 
 	case *ast.Table:
 		if entering {
@@ -469,7 +469,7 @@ func (r *renderer) renderHeading(w io.Writer, level int) {
 }
 
 func (r *renderer) renderCodeBlock(w io.Writer, node *ast.CodeBlock) {
-	code := string(node.Literal)
+	code := stripANSI(string(node.Literal))
 	var lexer chroma.Lexer
 	// try to get the lexer from the language tag if any
 	if len(node.Info) > 0 {
@@ -646,7 +646,7 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 						r.addPad(strings.Repeat(" ", text.Len(prefix)))
 
 					default:
-						r.inlineAccumulator.WriteString(Red(renderRawHtml(node)))
+						r.inlineAccumulator.WriteString(Red(stripANSI(renderRawHtml(node))))
 						return htmlWalker.SkipChildren
 					}
 				} else {
@@ -667,10 +667,10 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 				} else {
 					href, alt := getAHTMLAttr(node.Attr)
 					r.inlineAccumulator.WriteString("](")
-					r.inlineAccumulator.WriteString(Blue(href))
+					r.inlineAccumulator.WriteString(Blue(stripANSI(href)))
 					if len(alt) > 0 {
 						r.inlineAccumulator.WriteString(" ")
-						r.inlineAccumulator.WriteString(alt)
+						r.inlineAccumulator.WriteString(stripANSI(alt))
 					}
 					r.inlineAccumulator.WriteString(")")
 				}
@@ -747,11 +747,12 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 				}
 
 			default:
-				r.inlineAccumulator.WriteString(Red(renderRawHtml(node)))
+				r.inlineAccumulator.WriteString(Red(stripANSI(renderRawHtml(node))))
 			}
 
 		case html.TextNode:
 			t := strings.TrimSpace(node.Data)
+			t = stripANSI(t)
 			t = strings.ReplaceAll(t, "\n", "")
 			r.inlineAccumulator.WriteString(t)
 
@@ -908,8 +909,10 @@ func renderRawHtml(node *html.Node) string {
 }
 
 func (r *renderer) renderImage(dest string, title string, lineWidth int) (result string, rendered bool) {
+	title = stripANSI(title)
 	title = strings.ReplaceAll(title, "\n", "")
 	title = strings.TrimSpace(title)
+	dest = stripANSI(dest)
 	dest = strings.ReplaceAll(dest, "\n", "")
 	dest = strings.TrimSpace(dest)
 
@@ -942,6 +945,16 @@ func (r *renderer) renderImage(dest string, title string, lineWidth int) (result
 	return fmt.Sprintf("%s%s", img.Render(), Blue(dest)), true
 }
 
+// maxImageSize bounds the amount of data read from an image source
+const maxImageSize = 10 << 20 // 10 MiB
+
+// limitedReader reads at most maxImageSize bytes and closes the underlying
+// source when done
+type limitedReader struct {
+	io.Reader
+	io.Closer
+}
+
 func imageFromDestination(dest string) (io.ReadCloser, error) {
 	if strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://") {
 		client := http.Client{
@@ -957,10 +970,14 @@ func imageFromDestination(dest string) (io.ReadCloser, error) {
 			return nil, fmt.Errorf("http: %v", http.StatusText(res.StatusCode))
 		}
 
-		return res.Body, nil
+		return limitedReader{io.LimitReader(res.Body, maxImageSize), res.Body}, nil
 	}
 
-	return os.Open(dest)
+	file, err := os.Open(dest)
+	if err != nil {
+		return nil, err
+	}
+	return limitedReader{io.LimitReader(file, maxImageSize), file}, nil
 }
 
 func removeLineBreak(text string) string {
