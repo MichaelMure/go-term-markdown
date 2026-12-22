@@ -457,11 +457,7 @@ func (r *renderer) renderCodeBlock(w io.Writer, node *ast.CodeBlock) {
 	if len(node.Info) > 0 {
 		lexer = lexers.Get(string(node.Info))
 	}
-	// fallback on detection
-	if lexer == nil {
-		lexer = lexers.Analyse(code)
-	}
-	// all failed :-(
+	// without a tag, render as plain text
 	if lexer == nil {
 		lexer = lexers.Fallback
 	}
