@@ -8,11 +8,12 @@ import (
 	"math"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
-	"github.com/MichaelMure/go-term-text"
+	text "github.com/MichaelMure/go-term-text"
 	"github.com/alecthomas/chroma"
 	"github.com/alecthomas/chroma/formatters"
 	"github.com/alecthomas/chroma/lexers"
@@ -39,6 +40,7 @@ BlockQuote --> CodeBlock
 BlockQuote --> List
 BlockQuote --> Paragraph
 Del --> Emph
+Del --> Softbreak
 Del --> Strong
 Del --> Text
 Document --> BlockQuote
@@ -49,6 +51,7 @@ Document --> HTMLBlock
 Document --> List
 Document --> Paragraph
 Document --> Table
+Emph --> Softbreak
 Emph --> Text
 Heading --> Code
 Heading --> Del
@@ -56,6 +59,7 @@ Heading --> Emph
 Heading --> HTMLSpan
 Heading --> Image
 Heading --> Link
+Heading --> Softbreak
 Heading --> Strong
 Heading --> Text
 Image --> Text
@@ -71,9 +75,12 @@ Paragraph --> Hardbreak
 Paragraph --> HTMLSpan
 Paragraph --> Image
 Paragraph --> Link
+Paragraph --> Softbreak
 Paragraph --> Strong
+Paragraph --> TaskMarker
 Paragraph --> Text
 Strong --> Emph
+Strong --> Softbreak
 Strong --> Text
 TableBody --> TableRow
 TableCell --> Code
@@ -82,6 +89,7 @@ TableCell --> Emph
 TableCell --> HTMLSpan
 TableCell --> Image
 TableCell --> Link
+TableCell --> Softbreak
 TableCell --> Strong
 TableCell --> Text
 TableHeader --> TableRow
@@ -127,7 +135,7 @@ type renderer struct {
 	table *tableRenderer
 }
 
-/// NewRenderer creates a new instance of the console renderer
+// / NewRenderer creates a new instance of the console renderer
 func NewRenderer(lineWidth int, leftPad int, opts ...Options) *renderer {
 	r := &renderer{
 		lineWidth:       lineWidth,
@@ -155,13 +163,6 @@ func (r *renderer) popPad() {
 }
 
 func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.WalkStatus {
-	// TODO: remove
-	// if node.AsLeaf() != nil {
-	// 	fmt.Printf("%T, %v (%s)\n", node, entering, string(node.AsLeaf().Literal))
-	// } else {
-	// 	fmt.Printf("%T, %v\n", node, entering)
-	// }
-
 	switch node := node.(type) {
 	case *ast.Document:
 		// Nothing to do
@@ -193,6 +194,9 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 			// numbered list
 			case node.ListFlags&ast.ListTypeOrdered != 0:
 				itemNumber := 1
+				if list, ok := node.GetParent().(*ast.List); ok && list.Start > 1 {
+					itemNumber = list.Start
+				}
 				siblings := node.GetParent().GetChildren()
 				for _, sibling := range siblings {
 					if sibling == node {
@@ -305,7 +309,9 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 	case *ast.Link:
 		if entering {
 			r.inlineAccumulator.WriteString("[")
-			r.inlineAccumulator.WriteString(string(ast.GetFirstChild(node).AsLeaf().Literal))
+			if child := ast.GetFirstChild(node); child != nil {
+				r.inlineAccumulator.WriteString(string(child.AsLeaf().Literal))
+			}
 			r.inlineAccumulator.WriteString("](")
 			r.inlineAccumulator.WriteString(Blue(string(node.Destination)))
 			if len(node.Title) > 0 {
@@ -363,11 +369,22 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		r.renderCodeBlock(w, node)
 
 	case *ast.Softbreak:
-		// not actually implemented in gomarkdown
-		r.inlineAccumulator.WriteString("\n")
+		// a soft break is a space, except in blockquotes
+		if shouldCleanText(node) {
+			r.inlineAccumulator.WriteString(" ")
+		} else {
+			r.inlineAccumulator.WriteString("\n")
+		}
 
 	case *ast.Hardbreak:
 		r.inlineAccumulator.WriteString("\n")
+
+	case *TaskMarker:
+		if node.Checked {
+			r.inlineAccumulator.WriteString(Green("☑ "))
+		} else {
+			r.inlineAccumulator.WriteString("☐ ")
+		}
 
 	case *ast.Code:
 		r.inlineAccumulator.WriteString(BlueBgItalic(string(node.Literal)))
@@ -415,7 +432,8 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		}
 
 	default:
-		panic(fmt.Sprintf("Unknown node type %T", node))
+		// unknown node type: skip rather than panic, so callers
+		// are not forced to crash when the upstream AST gains new types
 	}
 
 	return ast.GoToNext
@@ -617,7 +635,7 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 						r.addPad("  ")
 
 					case "ol":
-						itemNumber := 1
+						itemNumber := getOlHTMLAttr(node.Attr)
 						previous := node.PrevSibling
 						for previous != nil {
 							itemNumber++
@@ -796,6 +814,17 @@ func getAHTMLAttr(attrs []html.Attribute) (href, alt string) {
 	return
 }
 
+func getOlHTMLAttr(attrs []html.Attribute) int {
+	for _, attr := range attrs {
+		if attr.Key == "start" {
+			if n, err := strconv.Atoi(attr.Val); err == nil {
+				return n
+			}
+		}
+	}
+	return 1
+}
+
 func getTdHTMLAttr(attrs []html.Attribute) CellAlign {
 	for _, attr := range attrs {
 		switch attr.Key {
@@ -914,16 +943,17 @@ func (r *renderer) renderImage(dest string, title string, lineWidth int) (result
 }
 
 func imageFromDestination(dest string) (io.ReadCloser, error) {
-	client := http.Client{
-		Timeout: 5 * time.Second,
-	}
-
 	if strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://") {
+		client := http.Client{
+			Timeout: 5 * time.Second,
+		}
+
 		res, err := client.Get(dest)
 		if err != nil {
 			return nil, err
 		}
 		if res.StatusCode != http.StatusOK {
+			_ = res.Body.Close()
 			return nil, fmt.Errorf("http: %v", http.StatusText(res.StatusCode))
 		}
 
@@ -967,5 +997,6 @@ func shouldCleanText(node ast.Node) bool {
 		node = node.GetParent()
 	}
 
-	panic("bad markdown document or missing case")
+	// default to cleaning text rather than panicking on new AST node types
+	return true
 }

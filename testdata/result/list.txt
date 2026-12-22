@@ -15,9 +15,9 @@
       [39mThat's a definition list with an[0m
       [39murl in the header
 
-    [32m• [0m[x] Write the press release
-    [32m• [0m[ ] Update the website
-    [32m• [0m[ ] Contact the media
-    [32m1. [0m[x] Write the press release
-    [32m2. [0m[ ] Update the website
-    [32m3. [0m[ ] Contact the media
+    [32m• [0m[32m☑ [0mWrite the press release
+    [32m• [0m☐ Update the website
+    [32m• [0m☐ Contact the media
+    [32m1. [0m[32m☑ [0mWrite the press release
+    [32m2. [0m☐ Update the website
+    [32m3. [0m☐ Contact the media

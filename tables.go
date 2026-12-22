@@ -52,7 +52,7 @@ func (tr *tableRenderer) AddBodyCell(content string, alignement CellAlign) {
 	tr.body[len(tr.body)-1] = row
 }
 
-// normalize ensure that the table has the same number of cells
+// normalize ensures that the table has the same number of cells
 // in each rows, header or not.
 func (tr *tableRenderer) normalize() {
 	width := len(tr.header)
