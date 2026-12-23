@@ -40,7 +40,6 @@
     the source for it by adding '.text'
     to the URL]([34m/projects/markdown/basi[0m
     [34mcs.text[0m).
-
     [32;1m1.2 Paragraphs, Headers, Blockquotes[0m
 
     A paragraph is simply one or more
