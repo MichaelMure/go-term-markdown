@@ -1,6 +1,11 @@
 package markdown
 
-import "github.com/fatih/color"
+import (
+	"regexp"
+	"strings"
+
+	"github.com/fatih/color"
+)
 
 var (
 	// we need a bunch of escape code for manual formatting
@@ -22,3 +27,13 @@ var (
 	BlueBgItalic = color.New(color.BgBlue, color.Italic).SprintFunc()
 	Red          = color.New(color.FgRed).SprintFunc()
 )
+
+// escape sequences that a terminal would interpret
+var ansiSequence = regexp.MustCompile("\x1b(?:\\[[0-9;:?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\))")
+
+// stripANSI removes terminal escape sequences from content, so that
+// markdown text can not alter the terminal display
+func stripANSI(s string) string {
+	s = ansiSequence.ReplaceAllString(s, "")
+	return strings.ReplaceAll(s, "\x1b", "")
+}

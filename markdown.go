@@ -17,6 +17,7 @@ func Extensions() parser.Extensions {
 	extensions |= parser.SpaceHeadings          // Be strict about prefix heading rules
 	extensions |= parser.HeadingIDs             // specify heading IDs  with {#id}
 	extensions |= parser.BackslashLineBreak     // Translate trailing backslashes into line breaks
+	extensions |= parser.OrderedListStart       // ordered lists start at their first number
 	extensions |= parser.DefinitionLists        // Parse definition lists
 	extensions |= parser.LaxHTMLBlocks          // more in HTMLBlock, less in HTMLSpan
 	extensions |= parser.NoEmptyLineBeforeBlock // no need for new line before a list
@@ -27,6 +28,10 @@ func Extensions() parser.Extensions {
 func Render(source string, lineWidth int, leftPad int, opts ...Options) []byte {
 	p := parser.NewWithExtensions(Extensions())
 	nodes := md.Parse([]byte(source), p)
+
+	splitSoftbreaks(nodes)
+	markTaskListItems(nodes)
+
 	renderer := NewRenderer(lineWidth, leftPad, opts...)
 
 	return md.Render(nodes, renderer)

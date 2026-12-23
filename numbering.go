@@ -10,7 +10,7 @@ type headingNumbering struct {
 // adjust the numbering accordingly
 func (hn *headingNumbering) Observe(level int) {
 	if level <= 0 {
-		panic("level start at 1, ask blackfriday why")
+		level = 1
 	}
 	if level > 6 {
 		panic("Markdown is limited to 6 levels of heading")

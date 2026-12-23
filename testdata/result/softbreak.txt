@@ -1,0 +1,17 @@
+    A paragraph with soft line breaks
+    joins into a single flowing line.
+    [32;1m┃ [0mA blockquote keeps
+    [32;1m┃ [0mthe author's line
+    [32;1m┃ [0mbreaks as they are.
+    [32m• [0ma list item with a continuation
+      line
+    [32m• [0msecond item
+
+    before [3memphasis across lines[23m after
+
+    a [label across
+    lines]([34m/foo[0m) link
+
+    final paragraph with a soft break.
+
+    last one.
