@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        go: ["1.17.x", "stable"]
+        go: ["1.26.x", "stable"]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7
@@ -46,9 +46,9 @@ jobs:
         with:
           go-version: "1.26.x"
           cache: true
-      - name: go.mod tidy and Go 1.17 compatible
+      - name: go.mod tidy and Go 1.26 compatible
         run: |
-          go mod tidy -compat=1.17.0
+          go mod tidy -compat=1.26.0
           git diff --exit-code go.mod go.sum
       - name: govulncheck
         uses: golang/govulncheck-action@v1

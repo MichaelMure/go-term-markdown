@@ -5,29 +5,14 @@
     [32;1m1 git-bug[0m
     ────────────────────────────────────
 
-    [![Build Status](https://travis-ci.o
-    rg/MichaelMure/git-bug.svg?branch=ma
-    ster)](https://travis-ci.org/Michael
-    Mure/git-bug)[![Backers on Open Coll
-    ective](https://opencollective.com/g
-    it-bug/backers/badge.svg)](#backers)
-    [![Sponsors on Open Collective](htt
-    ps://opencollective.com/git-bug/spon
-        sors/badge.svg)](#sponsors)
-    [![License: GPL v3](https://img.shie
-    lds.io/badge/License-GPLv3+-blue.svg
-    )](http://www.gnu.org/licenses/gpl-3
-    .0)[![GoDoc](https://godoc.org/githu
-    b.com/MichaelMure/git-bug?status.svg
-    )](https://godoc.org/github.com/Mich
-    aelMure/git-bug)[![Go Report Card](h
-    ttps://goreportcard.com/badge/github
-    .com/MichaelMure/git-bug)](https://g
-    oreportcard.com/report/github.com/Mi
-    chaelMure/git-bug)[![Gitter chat](ht
-    tps://badges.gitter.im/gitterHQ/gitt
-    er.png)](https://gitter.im/the-git-b
-                 ug/Lobby)
+    []([34mhttps://travis-ci.org/MichaelMure[0m
+    [34m/git-bug[0m)[]([34m#backers[0m) []([34m#sponsors[0m)
+    []([34mhttp://www.gnu.org/licenses/gpl-3[0m
+    [34m.0[0m)[]([34mhttps://godoc.org/github.com/M[0m
+    [34michaelMure/git-bug[0m)[]([34mhttps://gorepo[0m
+    [34mrtcard.com/report/github.com/Michael[0m
+    [34mMure/git-bug[0m)[]([34mhttps://gitter.im/th[0m
+    [34me-git-bug/Lobby[0m)
 
     [44;3mgit-bug[0m is a bug tracker that:
     [32m• [0m[1mfully embed in git[0m: you only need

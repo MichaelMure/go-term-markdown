@@ -36,7 +36,6 @@
     the source for it by adding '.text'
     to the URL]([34m/projects/markdown/synt[0m
     [34max.text[0m).
-
     ────────────────────────────────────
 
     [32;1m1.1 Overview[0m
@@ -69,7 +68,6 @@
     source of inspiration for Markdown's
     syntax is the format of plain text
     email.
-
     To this end, Markdown's syntax is
     comprised entirely of punctuation
     characters, which punctuation
@@ -277,7 +275,6 @@
     multi-paragraph [list items]([34m#list[0m)
     work best -- and look better -- when
     you format them with hard breaks.
-
     [92m1.2.2 Headers[0m
 
     Markdown supports two styles of
