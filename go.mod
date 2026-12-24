@@ -10,7 +10,7 @@ require (
 	github.com/eliukblau/pixterm v1.3.1
 	github.com/fatih/color v1.13.0
 	github.com/gomarkdown/markdown v0.0.0-20261222184205-63c6cba2a643
-	github.com/kyokomi/emoji/v2 v2.2.9
+	github.com/kyokomi/emoji/v2 v2.2.14
 	github.com/stretchr/testify v1.12.1
 	golang.org/x/net v0.65.0
 )
