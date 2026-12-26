@@ -430,7 +430,7 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 		if entering {
 			r.inlineAccumulator.WriteString("[")
 		} else {
-			label := r.linksRefs.Add(string(node.Destination), string(node.Title))
+			label := r.linksRefs.Add(stripANSI(string(node.Destination)), stripANSI(string(node.Title)))
 			r.inlineAccumulator.WriteString("][")
 			r.inlineAccumulator.WriteString(label)
 			r.inlineAccumulator.WriteString("]")
@@ -441,9 +441,9 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 		// the visible text is the URL or email itself
 		if entering {
 			r.inlineAccumulator.WriteString("[")
-			r.inlineAccumulator.WriteString(string(node.Label(source)))
+			r.inlineAccumulator.WriteString(stripANSI(string(node.Label(source))))
 		} else {
-			destination := string(node.URL(source))
+			destination := stripANSI(string(node.URL(source)))
 			if node.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(destination), "mailto:") {
 				destination = "mailto:" + destination
 			}
@@ -461,15 +461,15 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 		if isRootImage {
 			if entering {
-				_ = r.renderImage(&r.inlineAccumulator, r.lineWidth-r.leftPad, string(node.Destination))
+				_ = r.renderImage(&r.inlineAccumulator, r.lineWidth-r.leftPad, stripANSI(string(node.Destination)))
 				r.inlineAccumulator.WriteString("![")
 			} else {
 				r.inlineAccumulator.WriteString("][")
-				r.inlineAccumulator.WriteString(string(node.Destination))
+				r.inlineAccumulator.WriteString(stripANSI(string(node.Destination)))
 				r.inlineAccumulator.WriteString("]")
 				if len(node.Title) > 0 {
 					r.inlineAccumulator.WriteString(" \"")
-					r.inlineAccumulator.WriteString(string(node.Title))
+					r.inlineAccumulator.WriteString(stripANSI(string(node.Title)))
 					r.inlineAccumulator.WriteString("\"")
 				}
 				r.inlineAccumulator.WriteString("\n")
@@ -480,7 +480,7 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 		if entering {
 			r.inlineAccumulator.WriteString("![")
 		} else {
-			label := r.linksRefs.Add(string(node.Destination), string(node.Title))
+			label := r.linksRefs.Add(stripANSI(string(node.Destination)), stripANSI(string(node.Title)))
 			r.inlineAccumulator.WriteString("][")
 			r.inlineAccumulator.WriteString(label)
 			r.inlineAccumulator.WriteString("]")
@@ -488,12 +488,12 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 	// a single inline piece of text
 	case *ast.Text:
-		val := node.Segment.Value(source)
+		val := stripANSI(string(node.Segment.Value(source)))
 		if entering {
 			if node.IsRaw() {
-				RawWrite(&r.inlineAccumulator, val)
+				RawWrite(&r.inlineAccumulator, []byte(val))
 			} else {
-				Write(&r.inlineAccumulator, val)
+				Write(&r.inlineAccumulator, []byte(val))
 
 				// the parser remove all new lines so we need to put them back on
 				// softbreak.
@@ -529,14 +529,14 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 		if entering {
 			for c := node.FirstChild(); c != nil; c = c.NextSibling() {
 				segment := c.(*ast.Text).Segment
-				value := segment.Value(source)
-				if bytes.HasSuffix(value, []byte("\n")) {
-					r.inlineAccumulator.WriteString(BlueBgItalic(string(value[:len(value)-1])))
+				value := stripANSI(string(segment.Value(source)))
+				if strings.HasSuffix(value, "\n") {
+					r.inlineAccumulator.WriteString(BlueBgItalic(value[:len(value)-1]))
 					if c != node.LastChild() {
 						r.inlineAccumulator.Write([]byte(" "))
 					}
 				} else {
-					r.inlineAccumulator.WriteString(BlueBgItalic(string(value)))
+					r.inlineAccumulator.WriteString(BlueBgItalic(value))
 				}
 			}
 			return ast.WalkSkipChildren, nil
@@ -643,7 +643,7 @@ func (r *renderer) renderHeading(w io.Writer, level int) {
 }
 
 func (r *renderer) renderCodeBlock(w io.Writer, source []byte, lines *mdtext.Segments, language string) {
-	code := accumulateSegments(lines, source)
+	code := stripANSI(accumulateSegments(lines, source))
 	// code = strings.TrimSuffix(code, "\n")
 
 	var lexer chroma.Lexer
@@ -717,7 +717,7 @@ func (r *renderer) renderHTMLBlock(w io.Writer, source []byte, node *ast.HTMLBlo
 	if err != nil {
 		// if there is a parsing error, fallback to a simple render
 		r.inlineAccumulator.Reset()
-		content := Red(data)
+		content := Red(stripANSI(data))
 		out, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
 		_, _ = fmt.Fprint(w, out, "\n\n")
 		return
@@ -819,7 +819,7 @@ func (r *renderer) renderHTMLBlock(w io.Writer, source []byte, node *ast.HTMLBlo
 						r.addPad(strings.Repeat(" ", text.Len(prefix)))
 
 					default:
-						r.inlineAccumulator.WriteString(Red(renderRawHtml(node)))
+						r.inlineAccumulator.WriteString(Red(stripANSI(renderRawHtml(node))))
 						return htmlWalker.SkipChildren
 					}
 				} else {
@@ -840,10 +840,10 @@ func (r *renderer) renderHTMLBlock(w io.Writer, source []byte, node *ast.HTMLBlo
 				} else {
 					href, alt := getAHTMLAttr(node.Attr)
 					r.inlineAccumulator.WriteString("](")
-					r.inlineAccumulator.WriteString(Blue(href))
+					r.inlineAccumulator.WriteString(Blue(stripANSI(href)))
 					if len(alt) > 0 {
 						r.inlineAccumulator.WriteString(" ")
-						r.inlineAccumulator.WriteString(alt)
+						r.inlineAccumulator.WriteString(stripANSI(alt))
 					}
 					r.inlineAccumulator.WriteString(")")
 				}
@@ -920,11 +920,11 @@ func (r *renderer) renderHTMLBlock(w io.Writer, source []byte, node *ast.HTMLBlo
 				}
 
 			default:
-				r.inlineAccumulator.WriteString(Red(renderRawHtml(node)))
+				r.inlineAccumulator.WriteString(Red(stripANSI(renderRawHtml(node))))
 			}
 
 		case html.TextNode:
-			t := strings.TrimSpace(node.Data)
+			t := stripANSI(strings.TrimSpace(node.Data))
 			t = strings.ReplaceAll(t, "\n", "")
 			r.inlineAccumulator.WriteString(t)
 
@@ -1075,6 +1075,7 @@ func renderRawHtml(node *html.Node) string {
 }
 
 func (r *renderer) renderImage(w io.Writer, width int, dest string) error {
+	dest = stripANSI(dest)
 	reader, err := imageFromDestination(dest)
 	if err != nil {
 		return err
@@ -1098,6 +1099,15 @@ func (r *renderer) renderImage(w io.Writer, width int, dest string) error {
 	return nil
 }
 
+// TODO: make image size cap customiseable (?)
+const maxImageSize = 10 << 20 // 10 MiB
+
+// reads at most maxImageSize bytes, then closes the underlying source
+type limitedReader struct {
+	io.Reader
+	io.Closer
+}
+
 func imageFromDestination(dest string) (io.ReadCloser, error) {
 	client := http.Client{
 		Timeout: 5 * time.Second,
@@ -1112,10 +1122,14 @@ func imageFromDestination(dest string) (io.ReadCloser, error) {
 			return nil, fmt.Errorf("http: %v", http.StatusText(res.StatusCode))
 		}
 
-		return res.Body, nil
+		return limitedReader{io.LimitReader(res.Body, maxImageSize), res.Body}, nil
 	}
 
-	return os.Open(dest)
+	file, err := os.Open(dest)
+	if err != nil {
+		return nil, err
+	}
+	return limitedReader{io.LimitReader(file, maxImageSize), file}, nil
 }
 
 func removeLineBreak(text string) string {
