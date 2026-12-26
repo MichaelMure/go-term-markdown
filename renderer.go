@@ -12,7 +12,7 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/MichaelMure/go-term-text"
+	text "github.com/MichaelMure/go-term-text"
 	"github.com/alecthomas/chroma"
 	"github.com/alecthomas/chroma/formatters"
 	"github.com/alecthomas/chroma/lexers"
@@ -174,7 +174,9 @@ func (r *renderer) RegisterFuncs(reg mdrender.NodeRendererFuncRegisterer) {
 	reg.Register(extast.KindTableHeader, r.render)
 	reg.Register(extast.KindTableRow, r.render)
 	reg.Register(extast.KindTableCell, r.render)
-	reg.Register(extast.KindTaskCheckBox, r.render)
+	reg.Register(extast.KindDefinitionList, r.render)
+	reg.Register(extast.KindDefinitionTerm, r.render)
+	reg.Register(extast.KindDefinitionDescription, r.render)
 }
 
 func newRenderer(lineWidth int, leftPad int, opts ...Options) *renderer {
@@ -289,6 +291,40 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 			}
 		}
 
+	case *extast.DefinitionList:
+		if !entering {
+			// extra new line at the end of a def. list *if* there is
+			// something next and we are not nested inside a description
+			_, parentIsDescription := node.Parent().(*extast.DefinitionDescription)
+			if !parentIsDescription && node.NextSibling() != nil {
+				_, _ = fmt.Fprintln(w)
+			}
+
+			// render the links if any after a definition list attached to the root
+			if node.Parent().Kind() == ast.KindDocument {
+				r.renderLinkRefsIfAny(w)
+			}
+		}
+
+	case *extast.DefinitionTerm:
+		if entering {
+			r.inlineAccumulator.WriteString(greenOn)
+		} else {
+			r.inlineAccumulator.WriteString(colorOff)
+			content := r.inlineAccumulator.String()
+			r.inlineAccumulator.Reset()
+			out, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
+			_, _ = fmt.Fprint(w, out, "\n")
+		}
+
+	case *extast.DefinitionDescription:
+		if entering {
+			r.addPad("  ")
+		} else {
+			r.popPad()
+			_, _ = fmt.Fprintln(w)
+		}
+
 	// TextBlock: block of text within something else (ListItem)
 	// OR a link ref definition block
 	case *ast.TextBlock:
@@ -395,6 +431,23 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 			r.inlineAccumulator.WriteString("[")
 		} else {
 			label := r.linksRefs.Add(string(node.Destination), string(node.Title))
+			r.inlineAccumulator.WriteString("][")
+			r.inlineAccumulator.WriteString(label)
+			r.inlineAccumulator.WriteString("]")
+		}
+
+	case *ast.AutoLink:
+		// like Link, the URL goes into the link reference list
+		// the visible text is the URL or email itself
+		if entering {
+			r.inlineAccumulator.WriteString("[")
+			r.inlineAccumulator.WriteString(string(node.Label(source)))
+		} else {
+			destination := string(node.URL(source))
+			if node.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(destination), "mailto:") {
+				destination = "mailto:" + destination
+			}
+			label := r.linksRefs.Add(destination, "")
 			r.inlineAccumulator.WriteString("][")
 			r.inlineAccumulator.WriteString(label)
 			r.inlineAccumulator.WriteString("]")

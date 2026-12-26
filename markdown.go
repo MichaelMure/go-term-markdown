@@ -22,19 +22,23 @@ func Render(w io.Writer, source []byte, lineWidth int, leftPad int, opts ...Opti
 }
 
 // block parsers required for core + GFM
-var bp = parser.DefaultBlockParsers()
+var bp = append(
+	parser.DefaultBlockParsers(),
+	mdutil.Prioritized(mdext.NewDefinitionListParser(), 101),
+	mdutil.Prioritized(mdext.NewDefinitionDescriptionParser(), 102),
+)
 
 // inline parsers required for core + GFM
 var ip = []mdutil.PrioritizedValue{
 	mdutil.Prioritized(parser.NewCodeSpanParser(), 100),
 	mdutil.Prioritized(parser.NewLinkParser(), 200),
-	// mdutil.Prioritized(parser.NewAutoLinkParser(), 300),
+	mdutil.Prioritized(parser.NewAutoLinkParser(), 300),
 	mdutil.Prioritized(parser.NewRawHTMLParser(), 400),
 	mdutil.Prioritized(parser.NewEmphasisParser(), 500),
 	mdutil.Prioritized(mdext.NewTaskCheckBoxParser(), 0),
 	// mdutil.Prioritized(mdext.NewFootnoteParser(), 101),
 	mdutil.Prioritized(mdext.NewStrikethroughParser(), 500),
-	// mdutil.Prioritized(mdext.NewLinkifyParser(), 999),
+	mdutil.Prioritized(mdext.NewLinkifyParser(), 999),
 }
 
 // paragraph transformers required for core + GFM

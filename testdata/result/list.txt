@@ -8,12 +8,13 @@
 
     A definition list:
 
-    Markdown
-    :  Text-to-HTML conversion tool
+    [32mMarkdown[39m
+      Text-to-HTML conversion tool
 
-    With a link [url][1]
-    :  That's a definition list with an
-    url in the header
+    [32mWith a link [url][1][39m
+      That's a definition list with an
+      url in the header
+
 
     [1]: http://example.com
 

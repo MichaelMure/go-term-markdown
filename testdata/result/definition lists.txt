@@ -1,0 +1,16 @@
+    [32mTerm[39m
+      Definition one
+
+      Definition two
+
+    [32mStyled [1mterm with[0m[32m [44;3memphasis[0m[39m
+      Description with a [link][1]
+
+    [32mLoose description[39m
+      With a blank line before it
+
+    [32mNested structure[39m
+      [32;1m┃ [0ma quote inside a description
+
+    [1]: https://example.com
+
