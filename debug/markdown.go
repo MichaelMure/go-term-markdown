@@ -87,7 +87,7 @@ func (r *astRenderer) render(w mdutil.BufWriter, source []byte, node ast.Node, e
 	if entering {
 		for child := node.FirstChild(); child != nil; child = child.NextSibling() {
 			str := fmt.Sprintf("%T --> %T\n", node, child)
-			_, _ = fmt.Fprintf(w, strings.Replace(str, "*ast.", "", -1))
+			_, _ = fmt.Fprint(w, strings.Replace(str, "*ast.", "", -1))
 		}
 	}
 

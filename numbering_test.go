@@ -36,4 +36,8 @@ func Test_numbering(t *testing.T) {
 	assert.Equal(t, "3.3.2", n.Render())
 	n.Observe(2)
 	assert.Equal(t, "4", n.Render())
+
+	assert.Panics(t, func() { n.Observe(0) }, "Panic with out-of-bounds heading level")
+	assert.Panics(t, func() { n.Observe(-1) }, "Panic with out-of-bounds heading level")
+	assert.Panics(t, func() { n.Observe(7) }, "Panic with out-of-bounds heading level")
 }

@@ -1106,20 +1106,22 @@
     literal backtick characters at the
     beginning or end of a code span:
 
-    [32;1m┃ [0mA single backtick in a code span:
-    [32;1m┃ [0m`` ` ``
-    [32;1m┃ [0m
-    [32;1m┃ [0mA backtick-delimited string in a
-    [32;1m┃ [0mcode span: `` `foo` ``
+    [32;1m┃ [0mA[37m [0msingle[37m [0mbacktick[37m [0m[1m[32min[0m[37m [0ma[37m [0mcode[37m [0mspan:[37m[0m
+    [32;1m┃ [0m[37m[0m[1m[30m``[0m[37m [0m[1m[30m`[0m[37m [0m[1m[30m``[0m[37m[0m
+    [32;1m┃ [0m[37m[0m
+    [32;1m┃ [0m[37m[0mA[37m [0mbacktick[1m[30m-[0mdelimited[37m [0mstring[37m [0m[1m[32min[0m[37m [0ma[37m[0m
+    [32;1m┃ [0m[37m[0mcode[37m [0mspan:[37m [0m[1m[30m``[0m[37m [0m[1m[30m`[0mfoo[1m[30m`[0m[37m [0m[1m[30m``[0m[37m[0m
+    [32;1m┃ [0m[37m[0m
 
     will produce:
 
-    [32;1m┃ [0m<p>A single backtick in a code
-    [32;1m┃ [0mspan: <code>`</code></p>
-    [32;1m┃ [0m
-    [32;1m┃ [0m<p>A backtick-delimited string in
-    [32;1m┃ [0ma code span:
-    [32;1m┃ [0m<code>`foo`</code></p>
+    [32;1m┃ [0m[1m[30m<[0mp[1m[30m>[0mA[37m [0msingle[37m [0mbacktick[37m [0m[1m[32min[0m[37m [0ma[37m [0mcode[37m[0m
+    [32;1m┃ [0m[37m[0mspan:[37m [0m[1m[30m<[0mcode[1m[30m>`</[0mcode[1m[30m></[0mp[1m[30m>[0m[37m[0m
+    [32;1m┃ [0m[37m[0m
+    [32;1m┃ [0m[37m[0m[1m[30m<[0mp[1m[30m>[0mA[37m [0mbacktick[1m[30m-[0mdelimited[37m [0mstring[37m [0m[1m[32min[0m[37m[0m
+    [32;1m┃ [0m[37m[0ma[37m [0mcode[37m [0mspan:[37m[0m
+    [32;1m┃ [0m[37m[0m[1m[30m<[0mcode[1m[30m>`[0mfoo[1m[30m`</[0mcode[1m[30m></[0mp[1m[30m>[0m[37m[0m
+    [32;1m┃ [0m[37m[0m
 
     With a code span, ampersands and
     angle brackets are encoded as HTML

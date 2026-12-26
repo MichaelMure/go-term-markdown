@@ -75,7 +75,7 @@ func (r *astSetRenderer) render(w mdutil.BufWriter, source []byte, node ast.Node
 			str := fmt.Sprintf("%T --> %T\n", node, child)
 			if _, has := r.set[str]; !has {
 				r.set[str] = struct{}{}
-				_, _ = fmt.Fprintf(w, strings.Replace(str, "*ast.", "", -1))
+				_, _ = fmt.Fprint(w, strings.Replace(str, "*ast.", "", -1))
 			}
 		}
 	}

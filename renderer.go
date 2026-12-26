@@ -19,7 +19,7 @@ import (
 	"github.com/alecthomas/chroma/styles"
 	"github.com/eliukblau/pixterm/pkg/ansimage"
 	"github.com/fatih/color"
-	"github.com/kyokomi/emoji"
+	"github.com/kyokomi/emoji/v2"
 	"github.com/yuin/goldmark/ast"
 	extast "github.com/yuin/goldmark/extension/ast"
 	mdrender "github.com/yuin/goldmark/renderer"
@@ -376,7 +376,7 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 				es.Bold = false
 				r.inlineAccumulator.WriteString(resetAll)
 				if !es.IsZero() {
-					r.inlineAccumulator.WriteString(es.String())
+					r.inlineAccumulator.WriteString(es.FormatString())
 				}
 			}
 		}
@@ -849,7 +849,7 @@ func (r *renderer) renderHTMLBlock(w io.Writer, source []byte, node *ast.HTMLBlo
 					es.Witness(r.inlineAccumulator.String())
 					es.Bold = false
 					r.inlineAccumulator.WriteString(resetAll)
-					r.inlineAccumulator.WriteString(es.String())
+					r.inlineAccumulator.WriteString(es.FormatString())
 				}
 
 			case "i", "em":

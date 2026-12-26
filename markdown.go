@@ -8,11 +8,7 @@ import (
 	mdrender "github.com/yuin/goldmark/renderer"
 	"github.com/yuin/goldmark/text"
 	mdutil "github.com/yuin/goldmark/util"
-
-	"github.com/MichaelMure/go-term-markdown/debug"
 )
-
-var d = debug.NewMarkdownAst2PlantUML()
 
 func Render(w io.Writer, source []byte, lineWidth int, leftPad int, opts ...Options) error {
 	reader := text.NewReader(source)
@@ -22,19 +18,11 @@ func Render(w io.Writer, source []byte, lineWidth int, leftPad int, opts ...Opti
 		newRenderer(lineWidth, leftPad, opts...), 1000)),
 	)
 
-	nodes.Dump(source, 0)
-	d.Render(source, nodes)
-
 	return renderer.Render(w, source, nodes)
 }
 
 // block parsers required for core + GFM
-var bp = append(
-	parser.DefaultBlockParsers(),
-	// mdutil.Prioritized(mdext.NewDefinitionListParser(), 101),
-	// mdutil.Prioritized(mdext.NewDefinitionDescriptionParser(), 102),
-	// mdutil.Prioritized(mdext.NewFootnoteBlockParser(), 999),
-)
+var bp = parser.DefaultBlockParsers()
 
 // inline parsers required for core + GFM
 var ip = []mdutil.PrioritizedValue{

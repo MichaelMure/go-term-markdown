@@ -4,7 +4,7 @@ import (
 	"io"
 	"strings"
 
-	"github.com/MichaelMure/go-term-text"
+	text "github.com/MichaelMure/go-term-text"
 )
 
 const minColumnCompactedWidth = 5
@@ -52,7 +52,7 @@ func (tr *tableRenderer) AddBodyCell(content string, alignement CellAlign) {
 	tr.body[len(tr.body)-1] = row
 }
 
-// normalize ensure that the table has the same number of cells
+// normalize ensures that the table has the same number of cells
 // in each rows, header or not.
 func (tr *tableRenderer) normalize() {
 	width := len(tr.header)
@@ -297,28 +297,31 @@ func drawRow(w io.Writer, pad string, cells []tableCell, columnWidths []int, tru
 
 				switch cells[j].alignment {
 				case CellAlignLeft:
-					_, _ = w.Write([]byte(formatting[j].String()))
+					_, _ = w.Write([]byte(formatting[j].FormatString()))
+
+					formatting[j].Witness(trimmed)
 					_, _ = w.Write([]byte(trimmed))
-					_, _ = w.Write([]byte(resetAll))
+					_, _ = w.Write([]byte(formatting[j].ResetString()))
 					_, _ = w.Write([]byte(strings.Repeat(" ", width-text.Len(trimmed))))
 
 				case CellAlignCenter:
 					spaces := width - text.Len(trimmed)
 					_, _ = w.Write([]byte(strings.Repeat(" ", spaces/2)))
-					_, _ = w.Write([]byte(formatting[j].String()))
+					_, _ = w.Write([]byte(formatting[j].FormatString()))
+
+					formatting[j].Witness(trimmed)
 					_, _ = w.Write([]byte(trimmed))
-					_, _ = w.Write([]byte(resetAll))
+					_, _ = w.Write([]byte(formatting[j].ResetString()))
 					_, _ = w.Write([]byte(strings.Repeat(" ", spaces-(spaces/2))))
 
 				case CellAlignRight:
 					_, _ = w.Write([]byte(strings.Repeat(" ", width-text.Len(trimmed))))
-					_, _ = w.Write([]byte(formatting[j].String()))
-					_, _ = w.Write([]byte(trimmed))
-					_, _ = w.Write([]byte(resetAll))
-				}
+					_, _ = w.Write([]byte(formatting[j].FormatString()))
 
-				// accumulate the formatting
-				formatting[j].Witness(trimmed)
+					formatting[j].Witness(trimmed)
+					_, _ = w.Write([]byte(trimmed))
+					_, _ = w.Write([]byte(formatting[j].ResetString()))
+				}
 			} else {
 				padding := strings.Repeat(" ", width-text.Len(content))
 				_, _ = w.Write([]byte(padding))

@@ -1,0 +1,15 @@
+    [32m• [0m[ ] Write the press release
+    [32m• [0m[X] Update the website
+    [32m• [0m[X] Contact the media
+    [32m• [0m[ ] this is a very long task item
+      that will need to be wrapped
+      across lines
+    [32m• [0mplain item
+    [32m• [0m[y] invalid marker stays literal
+    [32m• [0mnot[ ] inline either
+
+    [32m1. [0m[X] ordered task
+    [32m2. [0m[ ] another ordered task
+
+    [32m• [0m[ ] parent task
+      [32m• [0m[X] nested child task
