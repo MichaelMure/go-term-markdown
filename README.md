@@ -9,8 +9,11 @@
 
 Note: Markdown being originally designed to render as HTML, rendering in a terminal is occasionally challenging and some adaptation had to be made. 
 
+The parsing is done by [goldmark](https://github.com/yuin/goldmark), which makes this renderer fully [CommonMark](https://commonmark.org/) compliant.
+
 Features:
 - formatting
+- links
 - lists
 - task lists
 - tables
@@ -18,34 +21,33 @@ Features:
 - code blocks with syntax highlighting
 - basic HTML support
 
-Note: this renderer is packaged as a standalone terminal viewer at https://github.com/MichaelMure/mdr/
+Additionally, this renderer is packaged as a standalone terminal viewer at https://github.com/MichaelMure/mdr/
 
 ## Usage
 
 ```go
 import (
-	"fmt"
 	"os"
 
 	markdown "github.com/MichaelMure/go-term-markdown"
 )
 
 func main() {
-	path := "Readme.md"
-	source, err := os.ReadFile(path)
+	source, err := os.ReadFile("README.md")
 	if err != nil {
 		panic(err)
 	}
 
-	result := markdown.Render(string(source), 80, 6)
-
-	fmt.Println(string(result))
+	err = markdown.Render(os.Stdout, source, 80, 6)
+	if err != nil {
+		panic(err)
+	}
 }
 ```
 
 ## Example
 
-Here is the [Readme](https://github.com/MichaelMure/go-term-text/blob/v0.2.4/Readme.md) of `go-term-text` rendered with `go-term-markdown`:
+Here is the [README](https://github.com/MichaelMure/go-term-text/blob/v0.2.4/Readme.md) of `go-term-text` rendered with `go-term-markdown`:
 
 ![rendering example](misc/result.png)
 
