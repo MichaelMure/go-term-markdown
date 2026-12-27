@@ -188,7 +188,7 @@ func newRenderer(lineWidth int, leftPad int, opts ...Options) *renderer {
 			blockQuoteShade: shade(defaultQuoteShades),
 		},
 		padAccumulator: make([]string, 0, 10),
-		linksRefs:      NewLinkRefs(),
+		linksRefs:      newLinkRefs(),
 	}
 	for _, opt := range opts {
 		opt(&r.config)

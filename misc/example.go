@@ -1,15 +1,14 @@
 package misc
 
 import (
-	"io/ioutil"
 	"os"
 
 	markdown "github.com/MichaelMure/go-term-markdown"
 )
 
 func main() {
-	path := "Readme.md"
-	source, err := ioutil.ReadFile(path)
+	path := "README.md"
+	source, err := os.ReadFile(path)
 	if err != nil {
 		panic(err)
 	}

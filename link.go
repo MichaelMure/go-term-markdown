@@ -32,7 +32,7 @@ type linkRefs struct {
 	links        []link
 }
 
-func NewLinkRefs() *linkRefs {
+func newLinkRefs() *linkRefs {
 	return &linkRefs{
 		labelCounter: 1,
 	}
