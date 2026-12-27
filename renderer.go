@@ -455,6 +455,7 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 	case *ast.Image:
 		// if it's attached to the root (ie, not inline) we shitty render it
+		// ^ alive internet theory 🥰
 		t, nextIsText := node.NextSibling().(*ast.Text)
 		nextIsSoftBreak := nextIsText && t.SoftLineBreak()
 		isRootImage := node.Parent().Kind() == ast.KindParagraph && node.PreviousSibling() == nil && (node.NextSibling() == nil || nextIsSoftBreak)
@@ -464,14 +465,10 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 				_ = r.renderImage(&r.inlineAccumulator, r.lineWidth-r.leftPad, stripANSI(string(node.Destination)))
 				r.inlineAccumulator.WriteString("![")
 			} else {
+				label := r.linksRefs.Add(stripANSI(string(node.Destination)), stripANSI(string(node.Title)))
 				r.inlineAccumulator.WriteString("][")
-				r.inlineAccumulator.WriteString(stripANSI(string(node.Destination)))
+				r.inlineAccumulator.WriteString(label)
 				r.inlineAccumulator.WriteString("]")
-				if len(node.Title) > 0 {
-					r.inlineAccumulator.WriteString(" \"")
-					r.inlineAccumulator.WriteString(stripANSI(string(node.Title)))
-					r.inlineAccumulator.WriteString("\"")
-				}
 				r.inlineAccumulator.WriteString("\n")
 			}
 			return ast.WalkContinue, nil

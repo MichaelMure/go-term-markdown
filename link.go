@@ -68,8 +68,11 @@ func (lr *linkRefs) Render(w io.Writer, leftPad int, lineWidth int) {
 	for _, l := range lr.links {
 		content.WriteString("[")
 		content.WriteString(l.label)
-		content.WriteString("]: ")
-		content.WriteString(l.destination)
+		content.WriteString("]:")
+		if len(l.destination) > 0 {
+			content.WriteString(" ")
+			content.WriteString(l.destination)
+		}
 		if len(l.title) > 0 {
 			content.WriteString(" \"")
 			content.WriteString(l.title)

@@ -175,21 +175,23 @@
     available using the command [44;3mgit bug[0m
     [3;44mtermui[0m to browse and edit bugs.
 
-    ![Termui recording][testdata_media/t
-    ermui_recording.gif]
+    ![Termui recording][20]
 
+
+    [20]:
+    testdata_media/termui_recording.gif
 
     [32;1m4 Web UI (status: WIP)[0m
 
     You can launch a rich Web UI with
     [44;3mgit bug webui[0m.
 
-    ![Web UI screenshot
-    1][testdata_media/webui1.png]
+    ![Web UI screenshot 1][21]
 
-    ![Web UI screenshot 2][20]
+    ![Web UI screenshot 2][22]
 
-    [20]: testdata_media/webui2.png
+    [21]: testdata_media/webui1.png
+    [22]: testdata_media/webui2.png
 
     This web UI is entirely packed
     inside the same go binary and serve
@@ -198,9 +200,9 @@
 
     The web UI interact with the backend
     through a GraphQL API. The schema is
-    available [here][21].
+    available [here][23].
 
-    [21]: graphql/
+    [23]: graphql/
 
     [32;1m5 Bridges[0m
 
@@ -254,21 +256,21 @@
     [32;1m6 Internals[0m
 
     Interested by how it works ? Have a
-    look at the [data model][22] and the
-    [internal bird-view][23].
+    look at the [data model][24] and the
+    [internal bird-view][25].
 
-    [22]: doc/model.md
-    [23]: doc/architecture.md
+    [24]: doc/model.md
+    [25]: doc/architecture.md
 
     [32;1m7 Misc[0m
 
-    [32m• [0m[Bash completion][24]
-    [32m• [0m[Zsh completion][25]
-    [32m• [0m[ManPages][26]
+    [32m• [0m[Bash completion][26]
+    [32m• [0m[Zsh completion][27]
+    [32m• [0m[ManPages][28]
 
-    [24]: ../misc/bash_completion
-    [25]: ../misc/zsh_completion
-    [26]: doc/man
+    [26]: ../misc/bash_completion
+    [27]: ../misc/zsh_completion
+    [28]: doc/man
 
     [32;1m8 Planned features[0m
 
@@ -281,11 +283,11 @@
     [32;1m9 Contribute[0m
 
     PRs accepted. Drop by the [Gitter
-    lobby][27] for a chat or browse the
+    lobby][29] for a chat or browse the
     issues to see what is worked on or
     discussed.
 
-    [27]:
+    [29]:
     https://gitter.im/the-git-bug/Lobby
 
     Developers unfamiliar with Go may
@@ -309,9 +311,9 @@
     the binary in [44;3m$GOPATH/bin/[0m.
 
     To work on the web UI, have a look
-    at [the dedicated Readme.][28]
+    at [the dedicated Readme.][30]
 
-    [28]: webui/Readme.md
+    [30]: webui/Readme.md
 
     [32;1m10 Contributors :heart:[0m
 
@@ -326,9 +328,9 @@
     [32;1m11 Backers[0m
 
     Thank you to all our backers! 🙏
-    [[Become a backer][29]]
+    [[Become a backer][31]]
 
-    [29]: https://opencollective.com/git
+    [31]: https://opencollective.com/git
     -bug#backer
 
     [31m<a href="https://opencollective.com/[0m
@@ -342,9 +344,9 @@
     Support this project by becoming a
     sponsor. Your logo will show up here
     with a link to your website.
-    [[Become a sponsor][30]]
+    [[Become a sponsor][32]]
 
-    [30]: https://opencollective.com/git
+    [32]: https://opencollective.com/git
     -bug#sponsor
 
     [31m<a href="https://opencollective.com/[0m
@@ -402,17 +404,17 @@
 
     Unless otherwise stated, this
     project is released under the
-    [GPLv3][31] or later license ©
+    [GPLv3][33] or later license ©
     Michael Muré.
 
-    [31]: LICENSE
+    [33]: LICENSE
 
     The git-bug logo by [Viktor
-    Teplov][32] is released under the
+    Teplov][34] is released under the
     [Creative Commons Attribution 4.0
-    International (CC BY 4.0)][33]
+    International (CC BY 4.0)][35]
     license © Viktor Teplov.
 
-    [32]: https://github.com/vandesign
-    [33]: ../misc/logo/LICENSE
+    [34]: https://github.com/vandesign
+    [35]: ../misc/logo/LICENSE
 
