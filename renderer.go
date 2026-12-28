@@ -135,8 +135,12 @@ type renderer struct {
 	table *tableRenderer
 }
 
-// / NewRenderer creates a new instance of the console renderer
+// NewRenderer creates a new instance of the console renderer.
+// A negative line width falls back to 80 columns, including the left padding.
 func NewRenderer(lineWidth int, leftPad int, opts ...Options) *renderer {
+	if lineWidth < 0 {
+		lineWidth = max(80, leftPad)
+	}
 	r := &renderer{
 		lineWidth:       lineWidth,
 		leftPad:         leftPad,

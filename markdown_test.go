@@ -85,3 +85,11 @@ func Test__DoRender(t *testing.T) {
 
 	require.NoError(t, err)
 }
+
+func TestRenderNegativeLineWidth(t *testing.T) {
+	const source = "# Heading\n\nSome words in a paragraph.\n\n---\n"
+	out := string(Render(source, -1, 0))
+	assert.Equal(t, string(Render(source, 80, 0)), out)
+	assert.Contains(t, out, "Heading")
+	assert.Contains(t, out, "Some words in a paragraph.")
+}
