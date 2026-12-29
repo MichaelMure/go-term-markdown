@@ -44,6 +44,9 @@ func (tr *tableRenderer) NextBodyRow() {
 }
 
 func (tr *tableRenderer) AddBodyCell(content string, alignement CellAlign) {
+	if len(tr.body) == 0 {
+		tr.NextBodyRow()
+	}
 	row := tr.body[len(tr.body)-1]
 	row = append(row, tableCell{
 		content:   content,

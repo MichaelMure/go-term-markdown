@@ -132,8 +132,7 @@ type renderer struct {
 	// is then rendered appropriately when exiting the node.
 	inlineAccumulator strings.Builder
 
-	// consecutive text nodes are accumulated before filtering so escape
-	// sequences split across them are still removed as a whole.
+	// consecutive text nodes are combined before filtering escape sequences
 	pendingText strings.Builder
 
 	// record the heading numbering
@@ -144,7 +143,13 @@ type renderer struct {
 
 	linksRefs *linkRefs
 
-	table *tableRenderer
+	tables []tableState
+}
+
+type tableState struct {
+	renderer *tableRenderer
+	nested   bool
+	inHeader bool
 }
 
 func (r *renderer) RegisterFuncs(reg mdrender.NodeRendererFuncRegisterer) {
@@ -219,6 +224,23 @@ func (r *renderer) flushPendingText() {
 	content := stripANSI(r.pendingText.String())
 	r.pendingText.Reset()
 	r.inlineAccumulator.WriteString(content)
+}
+
+func (r *renderer) currentTable() *tableState {
+	if len(r.tables) == 0 {
+		return nil
+	}
+	return &r.tables[len(r.tables)-1]
+}
+
+func (r *renderer) pushTable(state tableState) {
+	r.tables = append(r.tables, state)
+}
+
+func (r *renderer) popTable() tableState {
+	state := r.tables[len(r.tables)-1]
+	r.tables = r.tables[:len(r.tables)-1]
+	return state
 }
 
 func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
@@ -576,10 +598,12 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 	case *extast.Table:
 		if entering {
-			r.table = newTableRenderer()
+			r.pushTable(tableState{renderer: newTableRenderer()})
 		} else {
-			r.table.Render(w, r.leftPad, r.lineWidth)
-			r.table = nil
+			state := r.popTable()
+			if state.renderer != nil {
+				state.renderer.Render(w, r.leftPad, r.lineWidth)
+			}
 
 			// render the links if any (table is always attached to the root)
 			r.renderLinkRefsIfAny(w)
@@ -587,6 +611,11 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 	case *extast.TableCell:
 		if !entering {
+			state := r.currentTable()
+			if state == nil || state.nested || state.renderer == nil {
+				break
+			}
+
 			content := r.inlineAccumulator.String()
 			r.inlineAccumulator.Reset()
 
@@ -599,9 +628,9 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 			}
 
 			if node.Parent().Kind() == extast.KindTableHeader {
-				r.table.AddHeaderCell(content, align)
+				state.renderer.AddHeaderCell(content, align)
 			} else {
-				r.table.AddBodyCell(content, CellAlignCopyHeader)
+				state.renderer.AddBodyCell(content, CellAlignCopyHeader)
 			}
 		}
 
@@ -610,7 +639,9 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 	case *extast.TableRow:
 		if entering {
-			r.table.NextBodyRow()
+			if state := r.currentTable(); state != nil && !state.nested && state.renderer != nil {
+				state.renderer.NextBodyRow()
+			}
 		}
 
 	case *ast.String:
@@ -636,19 +667,29 @@ func (r *renderer) renderHeading(w io.Writer, level int) {
 
 	// render the full line with the headingNumbering
 	r.headingNumbering.Observe(level)
-	content = fmt.Sprintf("%s %s", r.headingNumbering.Render(), content)
+	if level != 1 {
+		content = fmt.Sprintf("%s %s", r.headingNumbering.Render(), content)
+	}
 
 	if level == 1 { // = title
+		innerWidth := r.lineWidth - text.Len(r.pad()) - 2
+		if innerWidth < 1 {
+			wrapped, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
+			_, _ = fmt.Fprintln(w, wrapped)
+			_, _ = fmt.Fprintln(w)
+			return
+		}
+
 		// wrap if needed
-		wrapped, lines := text.WrapWithPadAlign(content, r.lineWidth-r.leftPad-2, "", text.AlignCenter)
+		wrapped, lines := text.WrapWithPadAlign(content, innerWidth, "", text.AlignCenter)
 		split := strings.Split(wrapped, "\n")
 
-		_, _ = fmt.Fprintf(w, "%s╔%s╗\n", r.pad(), strings.Repeat("═", r.lineWidth-r.leftPad-2))
+		_, _ = fmt.Fprintf(w, "%s╔%s╗\n", r.pad(), strings.Repeat("═", innerWidth))
 		for i := 0; i < lines; i++ {
 			_, _ = fmt.Fprintf(w, "%s║%s", r.pad(), split[i])
-			_, _ = fmt.Fprintf(w, "%s║\n", strings.Repeat(" ", r.lineWidth-r.leftPad-2-text.Len(split[i])))
+			_, _ = fmt.Fprintf(w, "%s║\n", strings.Repeat(" ", innerWidth-text.Len(split[i])))
 		}
-		_, _ = fmt.Fprintf(w, "%s╚%s╝\n", r.pad(), strings.Repeat("═", r.lineWidth-r.leftPad-2))
+		_, _ = fmt.Fprintf(w, "%s╚%s╝\n", r.pad(), strings.Repeat("═", innerWidth))
 	} else {
 		content = r.headingShade(level)(content)
 		// wrap if needed
@@ -872,37 +913,67 @@ func (r *renderer) renderHTMLBlock(w io.Writer, source []byte, node *ast.HTMLBlo
 
 			case "table":
 				if entering {
-					flushInline()
-					r.table = newTableRenderer()
+					nested := len(r.tables) > 0
+					if !nested {
+						flushInline()
+					}
+					state := tableState{nested: nested}
+					if !nested {
+						state.renderer = newTableRenderer()
+					}
+					r.pushTable(state)
 				} else {
-					r.table.Render(&buf, r.leftPad, r.lineWidth)
-					r.table = nil
+					state := r.popTable()
+					if !state.nested && state.renderer != nil {
+						state.renderer.Render(&buf, r.leftPad, r.lineWidth)
+					}
 				}
 
 			case "thead", "tbody":
 				// nothing to do
 
 			case "tr":
-				if entering && node.Parent.Data != "thead" {
-					r.table.NextBodyRow()
+				state := r.currentTable()
+				if state == nil || state.nested || state.renderer == nil {
+					return htmlWalker.GoToNext
+				}
+				if entering {
+					state.inHeader = node.Parent != nil && node.Parent.Data == "thead"
+					if !state.inHeader {
+						state.renderer.NextBodyRow()
+					}
+				} else {
+					state.inHeader = false
 				}
 
 			case "th":
 				if !entering {
+					state := r.currentTable()
+					if state == nil || state.nested || state.renderer == nil {
+						return htmlWalker.GoToNext
+					}
 					content := r.inlineAccumulator.String()
 					r.inlineAccumulator.Reset()
 
 					align := getTdHTMLAttr(node.Attr)
-					r.table.AddHeaderCell(content, align)
+					state.renderer.AddHeaderCell(content, align)
 				}
 
 			case "td":
 				if !entering {
+					state := r.currentTable()
+					if state == nil || state.nested || state.renderer == nil {
+						return htmlWalker.GoToNext
+					}
 					content := r.inlineAccumulator.String()
 					r.inlineAccumulator.Reset()
 
 					align := getTdHTMLAttr(node.Attr)
-					r.table.AddBodyCell(content, align)
+					if state.inHeader {
+						state.renderer.AddHeaderCell(content, align)
+					} else {
+						state.renderer.AddBodyCell(content, align)
+					}
 				}
 
 			case "strong", "b":
@@ -1097,6 +1168,7 @@ func (r *renderer) renderImage(w io.Writer, width int, dest string) error {
 	if err != nil {
 		return err
 	}
+	defer reader.Close()
 
 	if r.imageDithering == ansimage.DitheringWithChars || r.imageDithering == ansimage.DitheringWithBlocks {
 		// not sure why this is needed by ansimage
@@ -1136,6 +1208,7 @@ func imageFromDestination(dest string) (io.ReadCloser, error) {
 			return nil, err
 		}
 		if res.StatusCode != http.StatusOK {
+			_ = res.Body.Close()
 			return nil, fmt.Errorf("http: %v", http.StatusText(res.StatusCode))
 		}
 
