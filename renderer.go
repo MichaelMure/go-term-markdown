@@ -132,6 +132,10 @@ type renderer struct {
 	// is then rendered appropriately when exiting the node.
 	inlineAccumulator strings.Builder
 
+	// consecutive text nodes are accumulated before filtering so escape
+	// sequences split across them are still removed as a whole.
+	pendingText strings.Builder
+
 	// record the heading numbering
 	headingNumbering headingNumbering
 
@@ -208,7 +212,19 @@ func (r *renderer) popPad() {
 	r.padAccumulator = r.padAccumulator[:len(r.padAccumulator)-1]
 }
 
+func (r *renderer) flushPendingText() {
+	if r.pendingText.Len() == 0 {
+		return
+	}
+	content := stripANSI(r.pendingText.String())
+	r.pendingText.Reset()
+	r.inlineAccumulator.WriteString(content)
+}
+
 func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if node.Kind() != ast.KindText {
+		r.flushPendingText()
+	}
 
 	switch node := node.(type) {
 	case *ast.Document:
@@ -485,16 +501,20 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 	// a single inline piece of text
 	case *ast.Text:
-		val := stripANSI(string(node.Segment.Value(source)))
 		if entering {
 			if node.IsRaw() {
+				r.flushPendingText()
+				val := stripANSI(string(node.Segment.Value(source)))
 				RawWrite(&r.inlineAccumulator, []byte(val))
 			} else {
-				Write(&r.inlineAccumulator, []byte(val))
+				var decoded strings.Builder
+				Write(&decoded, node.Segment.Value(source))
+				r.pendingText.WriteString(decoded.String())
 
 				// the parser remove all new lines so we need to put them back on
 				// softbreak.
 				if node.HardLineBreak() || node.SoftLineBreak() {
+					r.flushPendingText()
 					r.inlineAccumulator.WriteByte('\n')
 				}
 			}
@@ -550,7 +570,7 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 	// of text ? What happen when the closing tag don't match ?
 	case *ast.RawHTML:
 		if entering {
-			content := accumulateSegments(node.Segments, source)
+			content := stripANSI(accumulateSegments(node.Segments, source))
 			r.inlineAccumulator.WriteString(Red(content))
 		}
 

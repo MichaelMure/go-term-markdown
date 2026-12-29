@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"bytes"
 	"io"
 
 	"github.com/yuin/goldmark"
@@ -11,6 +12,10 @@ import (
 )
 
 func Render(w io.Writer, source []byte, lineWidth int, leftPad int, opts ...Options) error {
+	if bytes.IndexByte(source, '\x1b') >= 0 {
+		source = []byte(stripANSI(string(source)))
+	}
+
 	reader := text.NewReader(source)
 	nodes := defaultParser.Parse(reader)
 

@@ -1,8 +1,7 @@
-    Inline escapes: pre[31mred[0m text.
+    Inline escapes: prered text.
 
     ╔══════════════════════════════════╗
-    ║  Heading with [1mbold escape[0m  ║
-    ║              inside              ║
+    ║ Heading with bold escape inside  ║
     ╚══════════════════════════════════╝
 
     Some [44;3mcode with background inside[0m.
@@ -16,10 +15,10 @@
     [2]: /nonexistent/img.png "title
     italic"
 
-    ┌────────────────────┬─────┐
-    │Cell [4munderline[0m│Other│
-    ╞════════════════════╪═════╡
-    │[35mcolored[0m      │data │
-    └────────────────────┴─────┘
+    ┌──────────────┬─────┐
+    │Cell underline│Other│
+    ╞══════════════╪═════╡
+    │colored       │data │
+    └──────────────┴─────┘
     html text with escape inside and osc
 
