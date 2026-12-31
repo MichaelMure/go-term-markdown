@@ -9,7 +9,7 @@
 
 Note: Markdown being originally designed to render as HTML, rendering in a terminal is occasionally challenging and some adaptation had to be made. 
 
-The parsing is done by [goldmark](https://github.com/yuin/goldmark), which makes this renderer fully [CommonMark](https://commonmark.org/) compliant.
+The parsing is done by [goldmark](https://github.com/yuin/goldmark), which makes this renderer [CommonMark](https://commonmark.org/) compliant.
 
 Features:
 - formatting
