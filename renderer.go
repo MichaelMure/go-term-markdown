@@ -217,6 +217,12 @@ func (r *renderer) popPad() {
 	r.padAccumulator = r.padAccumulator[:len(r.padAccumulator)-1]
 }
 
+func decodeLinkField(source []byte) string {
+	var decoded strings.Builder
+	Write(&decoded, source)
+	return stripANSI(decoded.String())
+}
+
 func (r *renderer) flushPendingText() {
 	if r.pendingText.Len() == 0 {
 		return
@@ -468,7 +474,7 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 		if entering {
 			r.inlineAccumulator.WriteString("[")
 		} else {
-			label := r.linksRefs.Add(stripANSI(string(node.Destination)), stripANSI(string(node.Title)))
+			label := r.linksRefs.Add(decodeLinkField(node.Destination), decodeLinkField(node.Title))
 			r.inlineAccumulator.WriteString("][")
 			r.inlineAccumulator.WriteString(label)
 			r.inlineAccumulator.WriteString("]")
@@ -500,10 +506,10 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 
 		if isRootImage {
 			if entering {
-				_ = r.renderImage(&r.inlineAccumulator, r.lineWidth-r.leftPad, stripANSI(string(node.Destination)))
+				_ = r.renderImage(&r.inlineAccumulator, r.lineWidth-r.leftPad, decodeLinkField(node.Destination))
 				r.inlineAccumulator.WriteString("![")
 			} else {
-				label := r.linksRefs.Add(stripANSI(string(node.Destination)), stripANSI(string(node.Title)))
+				label := r.linksRefs.Add(decodeLinkField(node.Destination), decodeLinkField(node.Title))
 				r.inlineAccumulator.WriteString("][")
 				r.inlineAccumulator.WriteString(label)
 				r.inlineAccumulator.WriteString("]")
@@ -515,7 +521,7 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 		if entering {
 			r.inlineAccumulator.WriteString("![")
 		} else {
-			label := r.linksRefs.Add(stripANSI(string(node.Destination)), stripANSI(string(node.Title)))
+			label := r.linksRefs.Add(decodeLinkField(node.Destination), decodeLinkField(node.Title))
 			r.inlineAccumulator.WriteString("][")
 			r.inlineAccumulator.WriteString(label)
 			r.inlineAccumulator.WriteString("]")
