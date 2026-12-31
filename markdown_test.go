@@ -8,13 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/fatih/color"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestRender(t *testing.T) {
-	color.NoColor = false
+	forceColor()
 
 	sourcepath := "testdata/source/"
 	resultpath := "testdata/result/"
@@ -55,7 +54,7 @@ func Test__DoRender(t *testing.T) {
 	// uncomment to generate a new test case
 	t.SkipNow()
 
-	color.NoColor = false
+	forceColor()
 
 	sourcepath := "testdata/source/"
 	resultpath := "testdata/result/"
