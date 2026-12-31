@@ -661,7 +661,8 @@ func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, enteri
 }
 
 func (r *renderer) renderHorizontalRule(w io.Writer) {
-	_, _ = fmt.Fprintf(w, "%s%s\n\n", r.pad(), strings.Repeat("─", r.lineWidth-r.leftPad))
+	width := max(0, r.lineWidth-text.Len(r.pad()))
+	_, _ = fmt.Fprintf(w, "%s%s\n\n", r.pad(), strings.Repeat("─", width))
 }
 
 // level = 1 = h1 = title

@@ -1,6 +1,7 @@
 package markdown
 
 import (
+	"fmt"
 	"io"
 	"strings"
 
@@ -93,6 +94,11 @@ func (tr *tableRenderer) Render(w io.Writer, leftPad int, lineWidth int) {
 	columnWidths, truncated := tr.columnWidths(lineWidth - leftPad)
 	pad := strings.Repeat(" ", leftPad)
 
+	if len(columnWidths) == 0 {
+		tr.renderPlain(w, pad, lineWidth)
+		return
+	}
+
 	drawTopLine(w, pad, columnWidths, truncated)
 
 	drawRow(w, pad, tr.header, columnWidths, truncated)
@@ -107,6 +113,25 @@ func (tr *tableRenderer) Render(w io.Writer, leftPad int, lineWidth int) {
 	}
 
 	drawBottomLine(w, pad, columnWidths, truncated)
+}
+
+func (tr *tableRenderer) renderPlain(w io.Writer, pad string, lineWidth int) {
+	rows := [][]tableCell{tr.header}
+	rows = append(rows, tr.body...)
+
+	for _, row := range rows {
+		parts := make([]string, 0, len(row))
+		for _, cell := range row {
+			if cell.content != "" {
+				parts = append(parts, cell.content)
+			}
+		}
+		if len(parts) == 0 {
+			continue
+		}
+		out, _ := text.WrapWithPad(strings.Join(parts, " "), lineWidth, pad)
+		_, _ = fmt.Fprintln(w, out)
+	}
 }
 
 func (tr *tableRenderer) columnWidths(lineWidth int) (widths []int, truncated bool) {
