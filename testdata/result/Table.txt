@@ -6,6 +6,7 @@
     │1       │2      │3     │
     └────────┴───────┴──────┘
     Colons can be used to align columns.
+
     ┌──────────┬───────────┬───────────┐
     │Tables    │    Are    │       Cool│
     ╞══════════╪═══════════╪═══════════╡
@@ -22,9 +23,8 @@
     │[31mi>[0mitem2[31m</l[0m│           │     column│
     │[31mi>[0m[31m</ul>[0m   │           │           │
     ├──────────┼───────────┼───────────┤
-    │[URL and t│           │           │
-    │itle]([34m/url[0m│           │           │
-    │[34m/[0m title). │           │           │
+    │[URL and  │           │           │
+    │title][1].│           │           │
     ├──────────┼───────────┼───────────┤
     │Emphasis, │  Strong   │Strikethrou│
     │aka       │ emphasis, │gh uses two│
@@ -34,18 +34,18 @@
     │or [3mundersc[0m│or [1mundersco[0m│           │
     │[3mores[23m.     │   [1mres[0m.    │           │
     ├──────────┼───────────┼───────────┤
-    │![GitHub L│           │           │
-    │ogo]([34m/imag[0m│           │           │
-    │[34mes/logo.pn[0m│           │           │
-    │[34mg[0m)        │           │           │
-    │          │           │           │
+    │![GitHub  │           │           │
+    │Logo][2]  │           │           │
     └──────────┴───────────┴───────────┘
+    [1]: /url/ "title"
+    [2]: /images/logo.png
+
     There must be at least 3 dashes
-    separating each header cell. The
-    outer pipes (|) are optional, and
-    you don't need to make the raw
-    Markdown line up prettily. You can
-    also use inline Markdown.
+    separating each header cell.
+    The outer pipes (|) are optional,
+    and you don't need to make the
+    raw Markdown line up prettily. You
+    can also use inline Markdown.
 
     ┌──────────┬───────────┬───────────┐
     │Tables    │    Are    │       Cool│
@@ -74,8 +74,9 @@
     │[3mks[23mor[3munders[0m│[1ms[0mor[1mundersco[0m│           │
     │[3mcores[23m.    │   [1mres[0m.    │           │
     ├──────────┼───────────┼───────────┤
-    │![GitHub L│           │           │
-    │ogo]([34m/imag[0m│           │           │
-    │[34mes/logo.pn[0m│           │           │
-    │[34mg[0m)        │           │           │
+    │[31m<img src="[0m│           │           │
+    │[31m/images/lo[0m│           │           │
+    │[31mgo.png" al[0m│           │           │
+    │[31mt="GitHub[0m │           │           │
+    │[31mLogo"/>[0m   │           │           │
     └──────────┴───────────┴───────────┘

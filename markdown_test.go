@@ -1,19 +1,19 @@
 package markdown
 
 import (
+	"bytes"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/fatih/color"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestRender(t *testing.T) {
-	color.NoColor = false
+	forceColor()
 
 	sourcepath := "testdata/source/"
 	resultpath := "testdata/result/"
@@ -36,9 +36,11 @@ func TestRender(t *testing.T) {
 			expected, err := os.ReadFile(path.Join(resultpath, name+".txt"))
 			require.NoError(t, err)
 
-			output := Render(string(source), 40, 4)
+			var buf bytes.Buffer
+			err = Render(&buf, source, 40, 4)
+			require.NoError(t, err)
 
-			assert.Equal(t, string(expected), string(output))
+			assert.Equal(t, string(expected), buf.String())
 		})
 
 		return nil
@@ -52,7 +54,7 @@ func Test__DoRender(t *testing.T) {
 	// uncomment to generate a new test case
 	t.SkipNow()
 
-	color.NoColor = false
+	forceColor()
 
 	sourcepath := "testdata/source/"
 	resultpath := "testdata/result/"
@@ -75,9 +77,11 @@ func Test__DoRender(t *testing.T) {
 		source, err := os.ReadFile(path.Join(sourcepath, name+".md"))
 		require.NoError(t, err)
 
-		output := Render(string(source), 40, 4)
+		var buf bytes.Buffer
+		err = Render(&buf, source, 40, 4)
+		require.NoError(t, err)
 
-		err = os.WriteFile(path.Join(resultpath, name+".txt"), output, 0666)
+		err = os.WriteFile(path.Join(resultpath, name+".txt"), buf.Bytes(), 0666)
 		require.NoError(t, err)
 
 		return nil

@@ -20,19 +20,38 @@ var (
 	resetAll = "\x1b[0m"
 	colorOff = "\x1b[39m"
 
-	Green        = color.New(color.FgGreen).SprintFunc()
-	HiGreen      = color.New(color.FgHiGreen).SprintFunc()
-	GreenBold    = color.New(color.FgGreen, color.Bold).SprintFunc()
-	Blue         = color.New(color.FgBlue).SprintFunc()
-	BlueBgItalic = color.New(color.BgBlue, color.Italic).SprintFunc()
-	Red          = color.New(color.FgRed).SprintFunc()
+	greenColor        = color.New(color.FgGreen)
+	hiGreenColor      = color.New(color.FgHiGreen)
+	greenBoldColor    = color.New(color.FgGreen, color.Bold)
+	blueColor         = color.New(color.FgBlue)
+	blueBgItalicColor = color.New(color.BgBlue, color.Italic)
+	redColor          = color.New(color.FgRed)
+
+	Green        = greenColor.SprintFunc()
+	HiGreen      = hiGreenColor.SprintFunc()
+	GreenBold    = greenBoldColor.SprintFunc()
+	Blue         = blueColor.SprintFunc()
+	BlueBgItalic = blueBgItalicColor.SprintFunc()
+	Red          = redColor.SprintFunc()
 )
+
+func forceColor() {
+	color.NoColor = false
+	for _, c := range []*color.Color{
+		greenColor,
+		hiGreenColor,
+		greenBoldColor,
+		blueColor,
+		blueBgItalicColor,
+		redColor,
+	} {
+		c.EnableColor()
+	}
+}
 
 // escape sequences that a terminal would interpret
 var ansiSequence = regexp.MustCompile("\x1b(?:\\[[0-9;:?]*[ -/]*[@-~]|\\][^\x07\x1b]*(?:\x07|\x1b\\\\))")
 
-// stripANSI removes terminal escape sequences from content, so that
-// markdown text can not alter the terminal display
 func stripANSI(s string) string {
 	s = ansiSequence.ReplaceAllString(s, "")
 	return strings.ReplaceAll(s, "\x1b", "")

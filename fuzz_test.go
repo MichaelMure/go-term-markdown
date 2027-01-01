@@ -3,6 +3,7 @@
 package markdown
 
 import (
+	"bytes"
 	"testing"
 )
 
@@ -23,6 +24,7 @@ func FuzzRender(f *testing.F) {
 		f.Add(seed)
 	}
 	f.Fuzz(func(t *testing.T, source string) {
-		_ = Render(source, 80, 6)
+		var buf bytes.Buffer
+		_ = Render(&buf, []byte(source), 80, 6)
 	})
 }

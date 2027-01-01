@@ -8,7 +8,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -20,9 +19,12 @@ import (
 	"github.com/alecthomas/chroma/styles"
 	"github.com/eliukblau/pixterm/pkg/ansimage"
 	"github.com/fatih/color"
-	md "github.com/gomarkdown/markdown"
-	"github.com/gomarkdown/markdown/ast"
 	"github.com/kyokomi/emoji/v2"
+	"github.com/yuin/goldmark/ast"
+	extast "github.com/yuin/goldmark/extension/ast"
+	mdrender "github.com/yuin/goldmark/renderer"
+	mdtext "github.com/yuin/goldmark/text"
+	"github.com/yuin/goldmark/util"
 	"golang.org/x/net/html"
 
 	htmlWalker "github.com/MichaelMure/go-term-markdown/html"
@@ -35,75 +37,72 @@ Here are the possible cases for the AST. You can render it using PlantUML.
 @startuml
 
 (*) --> Document
-BlockQuote --> BlockQuote
-BlockQuote --> CodeBlock
-BlockQuote --> List
-BlockQuote --> Paragraph
-Del --> Emph
-Del --> Softbreak
-Del --> Strong
-Del --> Text
-Document --> BlockQuote
+Blockquote --> Blockquote
+Blockquote --> CodeBlock
+Blockquote --> List
+Blockquote --> Paragraph
+CodeSpan --> Text
+Document --> Blockquote
 Document --> CodeBlock
+Document --> FencedCodeBlock
 Document --> Heading
-Document --> HorizontalRule
 Document --> HTMLBlock
 Document --> List
 Document --> Paragraph
 Document --> Table
-Emph --> Softbreak
-Emph --> Text
-Heading --> Code
-Heading --> Del
-Heading --> Emph
-Heading --> HTMLSpan
+Document --> TextBlock
+Document --> ThematicBreak
+Emphasis --> Emphasis
+Emphasis --> Text
+Heading --> CodeSpan
+Heading --> Emphasis
 Heading --> Image
 Heading --> Link
-Heading --> Softbreak
-Heading --> Strong
+Heading --> RawHTML
+Heading --> Strikethrough
 Heading --> Text
 Image --> Text
 Link --> Image
 Link --> Text
 ListItem --> List
 ListItem --> Paragraph
+ListItem --> TextBlock
 List --> ListItem
-Paragraph --> Code
-Paragraph --> Del
-Paragraph --> Emph
-Paragraph --> Hardbreak
-Paragraph --> HTMLSpan
+Paragraph --> AutoLink
+Paragraph --> CodeSpan
+Paragraph --> Emphasis
 Paragraph --> Image
 Paragraph --> Link
-Paragraph --> Softbreak
-Paragraph --> Strong
-Paragraph --> TaskMarker
+Paragraph --> RawHTML
+Paragraph --> Strikethrough
 Paragraph --> Text
-Strong --> Emph
-Strong --> Softbreak
-Strong --> Text
-TableBody --> TableRow
-TableCell --> Code
-TableCell --> Del
-TableCell --> Emph
-TableCell --> HTMLSpan
+Strikethrough --> Emphasis
+Strikethrough --> Text
+TableCell --> CodeSpan
+TableCell --> Emphasis
 TableCell --> Image
 TableCell --> Link
-TableCell --> Softbreak
-TableCell --> Strong
+TableCell --> RawHTML
+TableCell --> Strikethrough
 TableCell --> Text
-TableHeader --> TableRow
+TableHeader --> TableCell
 TableRow --> TableCell
-Table --> TableBody
 Table --> TableHeader
+Table --> TableRow
+TextBlock --> AutoLink
+TextBlock --> CodeSpan
+TextBlock --> Emphasis
+TextBlock --> Link
+TextBlock --> TaskCheckBox
+TextBlock --> Text
 
 @enduml
 
 */
 
-var _ md.Renderer = &renderer{}
+var _ mdrender.NodeRenderer = &renderer{}
 
-type renderer struct {
+type config struct {
 	// maximum line width allowed
 	lineWidth int
 	// constant left padding to apply
@@ -113,6 +112,14 @@ type renderer struct {
 	// Default is fine directly through a terminal
 	// DitheringWithBlocks is recommended if a terminal UI library is used
 	imageDithering ansimage.DitheringMode
+
+	headingShade levelShadeFmt
+
+	blockQuoteShade levelShadeFmt
+}
+
+type renderer struct {
+	config
 
 	// all the custom left paddings, without the fixed space from leftPad
 	padAccumulator []string
@@ -125,27 +132,75 @@ type renderer struct {
 	// is then rendered appropriately when exiting the node.
 	inlineAccumulator strings.Builder
 
-	// record and render the heading numbering
+	// consecutive text nodes are combined before filtering escape sequences
+	pendingText strings.Builder
+
+	// record the heading numbering
 	headingNumbering headingNumbering
-	headingShade     levelShadeFmt
 
+	// record the depth of blockquotes
 	blockQuoteLevel int
-	blockQuoteShade levelShadeFmt
 
-	table *tableRenderer
+	linksRefs *linkRefs
+
+	tables []tableState
 }
 
-// / NewRenderer creates a new instance of the console renderer
-func NewRenderer(lineWidth int, leftPad int, opts ...Options) *renderer {
+type tableState struct {
+	renderer *tableRenderer
+	nested   bool
+	inHeader bool
+}
+
+func (r *renderer) RegisterFuncs(reg mdrender.NodeRendererFuncRegisterer) {
+	// blocks
+	reg.Register(ast.KindDocument, r.render)
+	reg.Register(ast.KindHeading, r.render)
+	reg.Register(ast.KindBlockquote, r.render)
+	reg.Register(ast.KindCodeBlock, r.render)
+	reg.Register(ast.KindFencedCodeBlock, r.render)
+	reg.Register(ast.KindHTMLBlock, r.render)
+	reg.Register(ast.KindList, r.render)
+	reg.Register(ast.KindListItem, r.render)
+	reg.Register(ast.KindParagraph, r.render)
+	reg.Register(ast.KindTextBlock, r.render)
+	reg.Register(ast.KindThematicBreak, r.render)
+
+	// inlines
+	reg.Register(ast.KindAutoLink, r.render)
+	reg.Register(ast.KindCodeSpan, r.render)
+	reg.Register(ast.KindEmphasis, r.render)
+	reg.Register(ast.KindImage, r.render)
+	reg.Register(ast.KindLink, r.render)
+	reg.Register(ast.KindRawHTML, r.render)
+	reg.Register(ast.KindText, r.render)
+	reg.Register(ast.KindString, r.render)
+
+	// extensions
+	reg.Register(extast.KindTaskCheckBox, r.render)
+	reg.Register(extast.KindStrikethrough, r.render)
+	reg.Register(extast.KindTable, r.render)
+	reg.Register(extast.KindTableHeader, r.render)
+	reg.Register(extast.KindTableRow, r.render)
+	reg.Register(extast.KindTableCell, r.render)
+	reg.Register(extast.KindDefinitionList, r.render)
+	reg.Register(extast.KindDefinitionTerm, r.render)
+	reg.Register(extast.KindDefinitionDescription, r.render)
+}
+
+func newRenderer(lineWidth int, leftPad int, opts ...Options) *renderer {
 	r := &renderer{
-		lineWidth:       lineWidth,
-		leftPad:         leftPad,
-		padAccumulator:  make([]string, 0, 10),
-		headingShade:    shade(defaultHeadingShades),
-		blockQuoteShade: shade(defaultQuoteShades),
+		config: config{
+			lineWidth:       lineWidth,
+			leftPad:         leftPad,
+			headingShade:    shade(defaultHeadingShades),
+			blockQuoteShade: shade(defaultQuoteShades),
+		},
+		padAccumulator: make([]string, 0, 10),
+		linksRefs:      newLinkRefs(),
 	}
 	for _, opt := range opts {
-		opt(r)
+		opt(&r.config)
 	}
 	return r
 }
@@ -162,12 +217,53 @@ func (r *renderer) popPad() {
 	r.padAccumulator = r.padAccumulator[:len(r.padAccumulator)-1]
 }
 
-func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.WalkStatus {
+func decodeLinkField(source []byte) string {
+	var decoded strings.Builder
+	Write(&decoded, source)
+	return stripANSI(decoded.String())
+}
+
+func (r *renderer) flushPendingText() {
+	if r.pendingText.Len() == 0 {
+		return
+	}
+	content := stripANSI(r.pendingText.String())
+	r.pendingText.Reset()
+	r.inlineAccumulator.WriteString(content)
+}
+
+func (r *renderer) currentTable() *tableState {
+	if len(r.tables) == 0 {
+		return nil
+	}
+	return &r.tables[len(r.tables)-1]
+}
+
+func (r *renderer) pushTable(state tableState) {
+	r.tables = append(r.tables, state)
+}
+
+func (r *renderer) popTable() tableState {
+	state := r.tables[len(r.tables)-1]
+	r.tables = r.tables[:len(r.tables)-1]
+	return state
+}
+
+func (r *renderer) render(w util.BufWriter, source []byte, node ast.Node, entering bool) (ast.WalkStatus, error) {
+	if node.Kind() != ast.KindText {
+		r.flushPendingText()
+	}
+
 	switch node := node.(type) {
 	case *ast.Document:
-		// Nothing to do
+		if !entering {
+			if r.linksRefs.Count() > 0 {
+				_, _ = fmt.Fprintln(w)
+				r.renderLinkRefsIfAny(w)
+			}
+		}
 
-	case *ast.BlockQuote:
+	case *ast.Blockquote:
 		// set and remove a colored bar on the left
 		if entering {
 			r.blockQuoteLevel++
@@ -175,30 +271,43 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		} else {
 			r.blockQuoteLevel--
 			r.popPad()
+			// extra line break in some cases to separate elements in the terminal
+			// rendering.
+			if node.Parent().Kind() == ast.KindDocument && node.NextSibling() != nil {
+				_, _ = fmt.Fprintln(w)
+			}
+
+			// render the links if any after a blockquote attached to the root
+			if node.Parent().Kind() == ast.KindDocument {
+				r.renderLinkRefsIfAny(w)
+			}
 		}
 
 	case *ast.List:
-		// extra new line at the end of a list *if* next is not a list
-		if next := ast.GetNextNode(node); !entering && next != nil {
-			_, parentIsListItem := node.GetParent().(*ast.ListItem)
-			_, nextIsList := next.(*ast.List)
-			if !nextIsList && !parentIsListItem {
+		if !entering {
+			// extra new line at the end of a list *if* there is something next and
+			// we are not in a nested list
+			_, parentIsListItem := node.Parent().(*ast.ListItem)
+			if !parentIsListItem && node.NextSibling() != nil {
 				_, _ = fmt.Fprintln(w)
+			}
+
+			// render the links if any after a list attached to the root
+			if node.Parent().Kind() == ast.KindDocument {
+				r.renderLinkRefsIfAny(w)
 			}
 		}
 
 	case *ast.ListItem:
+		list := node.Parent().(*ast.List)
+
 		// write the prefix, add a padding if needed, and let Paragraph handle the rest
 		if entering {
 			switch {
 			// numbered list
-			case node.ListFlags&ast.ListTypeOrdered != 0:
-				itemNumber := 1
-				if list, ok := node.GetParent().(*ast.List); ok && list.Start > 1 {
-					itemNumber = list.Start
-				}
-				siblings := node.GetParent().GetChildren()
-				for _, sibling := range siblings {
+			case list.IsOrdered():
+				itemNumber := list.Start
+				for sibling := list.FirstChild(); sibling != nil; sibling = sibling.NextSibling() {
 					if sibling == node {
 						break
 					}
@@ -208,41 +317,65 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 				r.indent = r.pad() + Green(prefix)
 				r.addPad(strings.Repeat(" ", text.Len(prefix)))
 
-			// header of a definition
-			case node.ListFlags&ast.ListTypeTerm != 0:
-				r.inlineAccumulator.WriteString(greenOn)
-
-			// content of a definition
-			case node.ListFlags&ast.ListTypeDefinition != 0:
-				r.addPad("  ")
-
-			// no flags means it's the normal bullet point list
+			// normal bullet point list
 			default:
 				r.indent = r.pad() + Green("• ")
 				r.addPad("  ")
 			}
 		} else {
-			switch {
-			// numbered list
-			case node.ListFlags&ast.ListTypeOrdered != 0:
-				r.popPad()
+			r.popPad()
+		}
 
-			// header of a definition
-			case node.ListFlags&ast.ListTypeTerm != 0:
-				r.inlineAccumulator.WriteString(colorOff)
-
-			// content of a definition
-			case node.ListFlags&ast.ListTypeDefinition != 0:
-				r.popPad()
-				_, _ = fmt.Fprintln(w)
-
-			// no flags means it's the normal bullet point list
-			default:
-				r.popPad()
+	case *extast.TaskCheckBox:
+		if entering {
+			if node.IsChecked {
+				r.inlineAccumulator.WriteString("[X] ")
+			} else {
+				r.inlineAccumulator.WriteString("[ ] ")
 			}
 		}
 
-	case *ast.Paragraph:
+	case *extast.DefinitionList:
+		if !entering {
+			// extra new line at the end of a def. list *if* there is
+			// something next and we are not nested inside a description
+			_, parentIsDescription := node.Parent().(*extast.DefinitionDescription)
+			if !parentIsDescription && node.NextSibling() != nil {
+				_, _ = fmt.Fprintln(w)
+			}
+
+			// render the links if any after a definition list attached to the root
+			if node.Parent().Kind() == ast.KindDocument {
+				r.renderLinkRefsIfAny(w)
+			}
+		}
+
+	case *extast.DefinitionTerm:
+		if entering {
+			r.inlineAccumulator.WriteString(greenOn)
+		} else {
+			r.inlineAccumulator.WriteString(colorOff)
+			content := r.inlineAccumulator.String()
+			r.inlineAccumulator.Reset()
+			out, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
+			_, _ = fmt.Fprint(w, out, "\n")
+		}
+
+	case *extast.DefinitionDescription:
+		if entering {
+			r.addPad("  ")
+		} else {
+			r.popPad()
+			_, _ = fmt.Fprintln(w)
+		}
+
+	// TextBlock: block of text within something else (ListItem)
+	// OR a link ref definition block
+	case *ast.TextBlock:
+		if isLinkRefDefinition(node) {
+			break
+		}
+
 		// on exiting, collect and format the accumulated content
 		if !entering {
 			content := r.inlineAccumulator.String()
@@ -256,50 +389,79 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 				out, _ = text.WrapWithPad(content, r.lineWidth, r.pad())
 			}
 			_, _ = fmt.Fprint(w, out, "\n")
+		}
 
-			// extra line break in some cases
-			if next := ast.GetNextNode(node); next != nil {
-				switch next.(type) {
-				case *ast.Paragraph, *ast.Heading, *ast.HorizontalRule,
-					*ast.CodeBlock, *ast.HTMLBlock:
-					_, _ = fmt.Fprintln(w)
-				}
+	// Paragraph: standalone block of text
+	case *ast.Paragraph:
+		// on exiting, collect and format the accumulated content
+		if !entering {
+			content := r.inlineAccumulator.String()
+			r.inlineAccumulator.Reset()
+
+			// emoji support !
+			content = emoji.Sprint(content)
+
+			var out string
+			if r.indent != "" {
+				out, _ = text.WrapWithPadIndent(content, r.lineWidth, r.indent, r.pad())
+				r.indent = ""
+			} else {
+				out, _ = text.WrapWithPad(content, r.lineWidth, r.pad())
+			}
+			_, _ = fmt.Fprint(w, out, "\n")
+
+			// extra line break in some cases to separate elements in the terminal
+			// rendering.
+			if node.Parent().Kind() == ast.KindDocument && node.NextSibling() != nil {
+				_, _ = fmt.Fprintln(w)
+
+				// also render the links if any
+				r.renderLinkRefsIfAny(w)
 			}
 		}
 
 	case *ast.Heading:
 		if !entering {
 			r.renderHeading(w, node.Level)
+
+			// render the links if any
+			r.renderLinkRefsIfAny(w)
 		}
 
-	case *ast.HorizontalRule:
-		r.renderHorizontalRule(w)
-
-	case *ast.Emph:
+	case *ast.ThematicBreak:
 		if entering {
-			r.inlineAccumulator.WriteString(italicOn)
-		} else {
-			r.inlineAccumulator.WriteString(italicOff)
+			r.renderHorizontalRule(w)
 		}
 
-	case *ast.Strong:
-		if entering {
-			r.inlineAccumulator.WriteString(boldOn)
-		} else {
-			// This is super silly but some terminals, instead of having
-			// the ANSI code SGR 21 do "bold off" like the logic would guide,
-			// do "double underline" instead. This is madness.
+	case *ast.Emphasis:
+		switch node.Level {
+		case 1: // italic
+			if entering {
+				r.inlineAccumulator.WriteString(italicOn)
+			} else {
+				r.inlineAccumulator.WriteString(italicOff)
+			}
+		case 2: // strong/bold
+			if entering {
+				r.inlineAccumulator.WriteString(boldOn)
+			} else {
+				// This is super silly but some terminals, instead of having
+				// the ANSI code SGR 21 do "bold off" like the logic would guide,
+				// do "double underline" instead. This is madness.
 
-			// To resolve that problem, we take a snapshot of the escape state,
-			// remove the bold, then output "reset all" + snapshot
-			es := text.EscapeState{}
-			es.Witness(r.inlineAccumulator.String())
-			es.Bold = false
-			r.inlineAccumulator.WriteString(resetAll)
-			r.inlineAccumulator.WriteString(es.FormatString())
+				// To resolve that problem, we take a snapshot of the escape state,
+				// remove the bold, then output "reset all" + snapshot
+				es := text.EscapeState{}
+				es.Witness(r.inlineAccumulator.String())
+				es.Bold = false
+				r.inlineAccumulator.WriteString(resetAll)
+				if !es.IsZero() {
+					r.inlineAccumulator.WriteString(es.FormatString())
+				}
+			}
 		}
 
-	case *ast.Del:
+	case *extast.Strikethrough:
 		if entering {
 			r.inlineAccumulator.WriteString(crossedOutOn)
 		} else {
@@ -307,175 +469,258 @@ func (r *renderer) RenderNode(w io.Writer, node ast.Node, entering bool) ast.Wal
 		}
 
 	case *ast.Link:
+		// links are forced into the inline ref (no destination) + list style later
+		// list of refs is written later when convenient
 		if entering {
 			r.inlineAccumulator.WriteString("[")
-			if child := ast.GetFirstChild(node); child != nil {
-				r.inlineAccumulator.WriteString(stripANSI(string(child.AsLeaf().Literal)))
+		} else {
+			label := r.linksRefs.Add(decodeLinkField(node.Destination), decodeLinkField(node.Title))
+			r.inlineAccumulator.WriteString("][")
+			r.inlineAccumulator.WriteString(label)
+			r.inlineAccumulator.WriteString("]")
+		}
+
+	case *ast.AutoLink:
+		// like Link, the URL goes into the link reference list
+		// the visible text is the URL or email itself
+		if entering {
+			r.inlineAccumulator.WriteString("[")
+			r.inlineAccumulator.WriteString(stripANSI(string(node.Label(source))))
+		} else {
+			destination := stripANSI(string(node.URL(source)))
+			if node.AutoLinkType == ast.AutoLinkEmail && !strings.HasPrefix(strings.ToLower(destination), "mailto:") {
+				destination = "mailto:" + destination
 			}
-			r.inlineAccumulator.WriteString("](")
-			r.inlineAccumulator.WriteString(Blue(stripANSI(string(node.Destination))))
-			if len(node.Title) > 0 {
-				r.inlineAccumulator.WriteString(" ")
-				r.inlineAccumulator.WriteString(stripANSI(string(node.Title)))
-			}
-			r.inlineAccumulator.WriteString(")")
-			return ast.SkipChildren
+			label := r.linksRefs.Add(destination, "")
+			r.inlineAccumulator.WriteString("][")
+			r.inlineAccumulator.WriteString(label)
+			r.inlineAccumulator.WriteString("]")
 		}
 
 	case *ast.Image:
+		// if it's attached to the root (ie, not inline) we shitty render it
+		// ^ alive internet theory 🥰
+		t, nextIsText := node.NextSibling().(*ast.Text)
+		nextIsSoftBreak := nextIsText && t.SoftLineBreak()
+		isRootImage := node.Parent().Kind() == ast.KindParagraph && node.PreviousSibling() == nil && (node.NextSibling() == nil || nextIsSoftBreak)
+
+		if isRootImage {
+			if entering {
+				_ = r.renderImage(&r.inlineAccumulator, r.lineWidth-r.leftPad, decodeLinkField(node.Destination))
+				r.inlineAccumulator.WriteString("![")
+			} else {
+				label := r.linksRefs.Add(decodeLinkField(node.Destination), decodeLinkField(node.Title))
+				r.inlineAccumulator.WriteString("][")
+				r.inlineAccumulator.WriteString(label)
+				r.inlineAccumulator.WriteString("]")
+				r.inlineAccumulator.WriteString("\n")
+			}
+			return ast.WalkContinue, nil
+		}
+
 		if entering {
-			// the alt text/title is weirdly parsed and is actually
-			// a child text of this node
-			var title string
-			if len(node.Children) == 1 {
-				if t, ok := node.Children[0].(*ast.Text); ok {
-					title = string(t.Literal)
+			r.inlineAccumulator.WriteString("![")
+		} else {
+			label := r.linksRefs.Add(decodeLinkField(node.Destination), decodeLinkField(node.Title))
+			r.inlineAccumulator.WriteString("][")
+			r.inlineAccumulator.WriteString(label)
+			r.inlineAccumulator.WriteString("]")
+		}
+
+	// a single inline piece of text
+	case *ast.Text:
+		if entering {
+			if node.IsRaw() {
+				r.flushPendingText()
+				val := stripANSI(string(node.Segment.Value(source)))
+				RawWrite(&r.inlineAccumulator, []byte(val))
+			} else {
+				var decoded strings.Builder
+				Write(&decoded, node.Segment.Value(source))
+				r.pendingText.WriteString(decoded.String())
+
+				// the parser remove all new lines so we need to put them back on
+				// softbreak.
+				if node.HardLineBreak() || node.SoftLineBreak() {
+					r.flushPendingText()
+					r.inlineAccumulator.WriteByte('\n')
 				}
 			}
+		}
 
-			str, rendered := r.renderImage(
-				string(node.Destination), title,
-				r.lineWidth-r.leftPad,
-			)
-
-			if rendered {
-				r.inlineAccumulator.WriteString("\n")
-				r.inlineAccumulator.WriteString(str)
-				r.inlineAccumulator.WriteString("\n\n")
-			} else {
-				r.inlineAccumulator.WriteString(str)
-				r.inlineAccumulator.WriteString("\n")
+	case *ast.FencedCodeBlock:
+		if entering {
+			r.renderCodeBlock(w, source, node.Lines(), string(node.Language(source)))
+		} else {
+			// extra line break in some cases to separate elements in the terminal
+			// rendering.
+			if node.Parent().Kind() == ast.KindDocument && node.NextSibling() != nil {
+				_, _ = fmt.Fprintln(w)
 			}
-
-			return ast.SkipChildren
 		}
-
-	case *ast.Text:
-		if string(node.Literal) == "\n" {
-			break
-		}
-		content := stripANSI(string(node.Literal))
-		if shouldCleanText(node) {
-			content = removeLineBreak(content)
-		}
-		// emoji support !
-		emojed := emoji.Sprint(content)
-		r.inlineAccumulator.WriteString(emojed)
-
-	case *ast.HTMLBlock:
-		r.renderHTMLBlock(w, node)
 
 	case *ast.CodeBlock:
-		r.renderCodeBlock(w, node)
-
-	case *ast.Softbreak:
-		// a soft break is a space, except in blockquotes
-		if shouldCleanText(node) {
-			r.inlineAccumulator.WriteString(" ")
-		} else {
-			r.inlineAccumulator.WriteString("\n")
-		}
-
-	case *ast.Hardbreak:
-		r.inlineAccumulator.WriteString("\n")
-
-	case *TaskMarker:
-		if node.Checked {
-			r.inlineAccumulator.WriteString(Green("☑ "))
-		} else {
-			r.inlineAccumulator.WriteString("☐ ")
-		}
-
-	case *ast.Code:
-		r.inlineAccumulator.WriteString(BlueBgItalic(stripANSI(string(node.Literal))))
-
-	case *ast.HTMLSpan:
-		r.inlineAccumulator.WriteString(Red(stripANSI(string(node.Literal))))
-
-	case *ast.Table:
 		if entering {
-			r.table = newTableRenderer()
+			r.renderCodeBlock(w, source, node.Lines(), "")
 		} else {
-			r.table.Render(w, r.leftPad, r.lineWidth)
-			r.table = nil
+			// extra line break in some cases to separate elements in the terminal
+			// rendering.
+			if node.Parent().Kind() == ast.KindDocument && node.NextSibling() != nil {
+				_, _ = fmt.Fprintln(w)
+			}
 		}
 
-	case *ast.TableCell:
+	case *ast.CodeSpan:
+		if entering {
+			for c := node.FirstChild(); c != nil; c = c.NextSibling() {
+				segment := c.(*ast.Text).Segment
+				value := stripANSI(string(segment.Value(source)))
+				if strings.HasSuffix(value, "\n") {
+					r.inlineAccumulator.WriteString(BlueBgItalic(value[:len(value)-1]))
+					if c != node.LastChild() {
+						r.inlineAccumulator.Write([]byte(" "))
+					}
+				} else {
+					r.inlineAccumulator.WriteString(BlueBgItalic(value))
+				}
+			}
+			return ast.WalkSkipChildren, nil
+		}
+
+	case *ast.HTMLBlock:
+		if entering {
+			r.renderHTMLBlock(w, source, node)
+		}
+
+	// something that looks like a HTML tag
+	// Sadly even when concatenated they are parsed into independent pieces in the AST,
+	// which sort of make sense because where does a "piece of HTML" end within a block
+	// of text ? What happen when the closing tag don't match ?
+	case *ast.RawHTML:
+		if entering {
+			content := stripANSI(accumulateSegments(node.Segments, source))
+			r.inlineAccumulator.WriteString(Red(content))
+		}
+
+	case *extast.Table:
+		if entering {
+			r.pushTable(tableState{renderer: newTableRenderer()})
+		} else {
+			state := r.popTable()
+			if state.renderer != nil {
+				state.renderer.Render(w, r.leftPad, r.lineWidth)
+			}
+
+			// render the links if any (table is always attached to the root)
+			r.renderLinkRefsIfAny(w)
+		}
+
+	case *extast.TableCell:
 		if !entering {
+			state := r.currentTable()
+			if state == nil || state.nested || state.renderer == nil {
+				break
+			}
+
 			content := r.inlineAccumulator.String()
 			r.inlineAccumulator.Reset()
 
 			align := CellAlignLeft
-			switch node.Align {
-			case ast.TableAlignmentRight:
+			switch node.Alignment {
+			case extast.AlignRight:
 				align = CellAlignRight
-			case ast.TableAlignmentCenter:
+			case extast.AlignCenter:
 				align = CellAlignCenter
 			}
 
-			if node.IsHeader {
-				r.table.AddHeaderCell(content, align)
+			if node.Parent().Kind() == extast.KindTableHeader {
+				state.renderer.AddHeaderCell(content, align)
 			} else {
-				r.table.AddBodyCell(content, CellAlignCopyHeader)
+				state.renderer.AddBodyCell(content, CellAlignCopyHeader)
 			}
 		}
 
-	case *ast.TableHeader, *ast.TableBody, *ast.TableFooter:
+	case *extast.TableHeader:
 		// nothing to do
 
-	case *ast.TableRow:
-		if _, ok := node.Parent.(*ast.TableBody); ok && entering {
-			r.table.NextBodyRow()
+	case *extast.TableRow:
+		if entering {
+			if state := r.currentTable(); state != nil && !state.nested && state.renderer != nil {
+				state.renderer.NextBodyRow()
+			}
 		}
-		if _, ok := node.Parent.(*ast.TableFooter); ok && entering {
-			r.table.NextBodyRow()
-		}
+
+	case *ast.String:
+		panic("this type is for the typographer extension which is not enabled ")
 
 	default:
-		// unknown node type: skip rather than panic, so callers
-		// are not forced to crash when the upstream AST gains new types
+		panic(fmt.Sprintf("Unknown node type %T", node))
 	}
 
-	return ast.GoToNext
+	return ast.WalkContinue, nil
 }
-
-func (*renderer) RenderHeader(w io.Writer, node ast.Node) {}
-
-func (*renderer) RenderFooter(w io.Writer, node ast.Node) {}
 
 func (r *renderer) renderHorizontalRule(w io.Writer) {
-	_, _ = fmt.Fprintf(w, "%s%s\n\n", r.pad(), strings.Repeat("─", r.lineWidth-r.leftPad))
+	width := max(0, r.lineWidth-text.Len(r.pad()))
+	_, _ = fmt.Fprintf(w, "%s%s\n\n", r.pad(), strings.Repeat("─", width))
 }
 
+// level = 1 = h1 = title
+// level = 2 = h2
+// ...
 func (r *renderer) renderHeading(w io.Writer, level int) {
 	content := r.inlineAccumulator.String()
 	r.inlineAccumulator.Reset()
 
 	// render the full line with the headingNumbering
 	r.headingNumbering.Observe(level)
-	content = fmt.Sprintf("%s %s", r.headingNumbering.Render(), content)
-	content = r.headingShade(level)(content)
+	if level != 1 {
+		content = fmt.Sprintf("%s %s", r.headingNumbering.Render(), content)
+	}
 
-	// wrap if needed
-	wrapped, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
-	_, _ = fmt.Fprintln(w, wrapped)
+	if level == 1 { // = title
+		innerWidth := r.lineWidth - text.Len(r.pad()) - 2
+		if innerWidth < 1 {
+			wrapped, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
+			_, _ = fmt.Fprintln(w, wrapped)
+			_, _ = fmt.Fprintln(w)
+			return
+		}
 
-	// render the underline, if any
-	if level == 1 {
-		_, _ = fmt.Fprintf(w, "%s%s\n", r.pad(), strings.Repeat("─", r.lineWidth-r.leftPad))
+		// wrap if needed
+		wrapped, lines := text.WrapWithPadAlign(content, innerWidth, "", text.AlignCenter)
+		split := strings.Split(wrapped, "\n")
+
+		_, _ = fmt.Fprintf(w, "%s╔%s╗\n", r.pad(), strings.Repeat("═", innerWidth))
+		for i := 0; i < lines; i++ {
+			_, _ = fmt.Fprintf(w, "%s║%s", r.pad(), split[i])
+			_, _ = fmt.Fprintf(w, "%s║\n", strings.Repeat(" ", innerWidth-text.Len(split[i])))
+		}
+		_, _ = fmt.Fprintf(w, "%s╚%s╝\n", r.pad(), strings.Repeat("═", innerWidth))
+	} else {
+		content = r.headingShade(level)(content)
+		// wrap if needed
+		wrapped, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
+		_, _ = fmt.Fprintln(w, wrapped)
 	}
 
 	_, _ = fmt.Fprintln(w)
 }
 
-func (r *renderer) renderCodeBlock(w io.Writer, node *ast.CodeBlock) {
-	code := stripANSI(string(node.Literal))
+func (r *renderer) renderCodeBlock(w io.Writer, source []byte, lines *mdtext.Segments, language string) {
+	code := stripANSI(accumulateSegments(lines, source))
+	// code = strings.TrimSuffix(code, "\n")
+
 	var lexer chroma.Lexer
 	// try to get the lexer from the language tag if any
-	if len(node.Info) > 0 {
-		lexer = lexers.Get(string(node.Info))
+	if len(language) > 0 {
+		lexer = lexers.Get(language)
 	}
-	// without a tag, render as plain text
+	// fallback on detection
+	if lexer == nil {
+		lexer = lexers.Analyse(code)
+	}
+	// all failed :-(
 	if lexer == nil {
 		lexer = lexers.Fallback
 	}
@@ -516,12 +761,10 @@ func (r *renderer) renderFormattedCodeBlock(w io.Writer, code string) {
 	output, _ := text.WrapWithPad(code, r.lineWidth, r.pad())
 	r.popPad()
 
-	_, _ = fmt.Fprint(w, output)
-
-	_, _ = fmt.Fprintf(w, "\n\n")
+	_, _ = fmt.Fprintln(w, output)
 }
 
-func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
+func (r *renderer) renderHTMLBlock(w io.Writer, source []byte, node *ast.HTMLBlock) {
 	var buf bytes.Buffer
 
 	flushInline := func() {
@@ -534,11 +777,12 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 		_, _ = fmt.Fprint(&buf, out, "\n\n")
 	}
 
-	doc, err := html.Parse(bytes.NewReader(node.Literal))
+	data := accumulateSegments(node.Lines(), source)
+	doc, err := html.Parse(strings.NewReader(data))
 	if err != nil {
 		// if there is a parsing error, fallback to a simple render
 		r.inlineAccumulator.Reset()
-		content := Red(string(node.Literal))
+		content := Red(stripANSI(data))
 		out, _ := text.WrapWithPad(content, r.lineWidth, r.pad())
 		_, _ = fmt.Fprint(w, out, "\n\n")
 		return
@@ -604,12 +848,6 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 					r.renderHeading(&buf, 6)
 				}
 
-			case "img":
-				flushInline()
-				src, title := getImgHTMLAttr(node.Attr)
-				str, _ := r.renderImage(src, title, r.lineWidth-len(r.pad()))
-				r.inlineAccumulator.WriteString(str)
-
 			case "hr":
 				flushInline()
 				r.renderHorizontalRule(&buf)
@@ -635,7 +873,7 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 						r.addPad("  ")
 
 					case "ol":
-						itemNumber := getOlHTMLAttr(node.Attr)
+						itemNumber := 1
 						previous := node.PrevSibling
 						for previous != nil {
 							itemNumber++
@@ -682,37 +920,67 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 
 			case "table":
 				if entering {
-					flushInline()
-					r.table = newTableRenderer()
+					nested := len(r.tables) > 0
+					if !nested {
+						flushInline()
+					}
+					state := tableState{nested: nested}
+					if !nested {
+						state.renderer = newTableRenderer()
+					}
+					r.pushTable(state)
 				} else {
-					r.table.Render(&buf, r.leftPad, r.lineWidth)
-					r.table = nil
+					state := r.popTable()
+					if !state.nested && state.renderer != nil {
+						state.renderer.Render(&buf, r.leftPad, r.lineWidth)
+					}
 				}
 
 			case "thead", "tbody":
 				// nothing to do
 
 			case "tr":
-				if entering && node.Parent.Data != "thead" {
-					r.table.NextBodyRow()
+				state := r.currentTable()
+				if state == nil || state.nested || state.renderer == nil {
+					return htmlWalker.GoToNext
+				}
+				if entering {
+					state.inHeader = node.Parent != nil && node.Parent.Data == "thead"
+					if !state.inHeader {
+						state.renderer.NextBodyRow()
+					}
+				} else {
+					state.inHeader = false
 				}
 
 			case "th":
 				if !entering {
+					state := r.currentTable()
+					if state == nil || state.nested || state.renderer == nil {
+						return htmlWalker.GoToNext
+					}
 					content := r.inlineAccumulator.String()
 					r.inlineAccumulator.Reset()
 
 					align := getTdHTMLAttr(node.Attr)
-					r.table.AddHeaderCell(content, align)
+					state.renderer.AddHeaderCell(content, align)
 				}
 
 			case "td":
 				if !entering {
+					state := r.currentTable()
+					if state == nil || state.nested || state.renderer == nil {
+						return htmlWalker.GoToNext
+					}
 					content := r.inlineAccumulator.String()
 					r.inlineAccumulator.Reset()
 
 					align := getTdHTMLAttr(node.Attr)
-					r.table.AddBodyCell(content, align)
+					if state.inHeader {
+						state.renderer.AddHeaderCell(content, align)
+					} else {
+						state.renderer.AddBodyCell(content, align)
+					}
 				}
 
 			case "strong", "b":
@@ -751,8 +1019,7 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 			}
 
 		case html.TextNode:
-			t := strings.TrimSpace(node.Data)
-			t = stripANSI(t)
+			t := stripANSI(strings.TrimSpace(node.Data))
 			t = strings.ReplaceAll(t, "\n", "")
 			r.inlineAccumulator.WriteString(t)
 
@@ -772,6 +1039,11 @@ func (r *renderer) renderHTMLBlock(w io.Writer, node *ast.HTMLBlock) {
 	// 		// details
 	// 		// summary
 	//
+}
+
+func (r *renderer) renderLinkRefsIfAny(w io.Writer) {
+	r.linksRefs.Render(w, r.leftPad, r.lineWidth)
+	r.linksRefs.Reset()
 }
 
 func getDivHTMLAttr(attrs []html.Attribute) text.Alignment {
@@ -813,17 +1085,6 @@ func getAHTMLAttr(attrs []html.Attribute) (href, alt string) {
 		}
 	}
 	return
-}
-
-func getOlHTMLAttr(attrs []html.Attribute) int {
-	for _, attr := range attrs {
-		if attr.Key == "start" {
-			if n, err := strconv.Atoi(attr.Val); err == nil {
-				return n
-			}
-		}
-	}
-	return 1
 }
 
 func getTdHTMLAttr(attrs []html.Attribute) CellAlign {
@@ -908,59 +1169,47 @@ func renderRawHtml(node *html.Node) string {
 	return result.String()
 }
 
-func (r *renderer) renderImage(dest string, title string, lineWidth int) (result string, rendered bool) {
-	title = stripANSI(title)
-	title = strings.ReplaceAll(title, "\n", "")
-	title = strings.TrimSpace(title)
+func (r *renderer) renderImage(w io.Writer, width int, dest string) error {
 	dest = stripANSI(dest)
-	dest = strings.ReplaceAll(dest, "\n", "")
-	dest = strings.TrimSpace(dest)
-
-	fallback := func() (string, bool) {
-		return fmt.Sprintf("![%s](%s)", title, Blue(dest)), false
-	}
-
 	reader, err := imageFromDestination(dest)
 	if err != nil {
-		return fallback()
+		return err
 	}
-
-	x := lineWidth
+	defer reader.Close()
 
 	if r.imageDithering == ansimage.DitheringWithChars || r.imageDithering == ansimage.DitheringWithBlocks {
 		// not sure why this is needed by ansimage
 		// x *= 4
 	}
 
-	img, err := ansimage.NewScaledFromReader(reader, math.MaxInt32, x,
+	img, err := ansimage.NewScaledFromReader(reader, math.MaxInt32, width,
 		stdcolor.Black, ansimage.ScaleModeFit, r.imageDithering)
-
 	if err != nil {
-		return fallback()
+		return err
 	}
 
-	if title != "" {
-		return fmt.Sprintf("%s%s: %s", img.Render(), title, Blue(dest)), true
-	}
-	return fmt.Sprintf("%s%s", img.Render(), Blue(dest)), true
+	rendered := strings.TrimSpace(img.Render())
+
+	_, _ = io.WriteString(w, rendered)
+	_, _ = io.WriteString(w, "\n")
+	return nil
 }
 
-// maxImageSize bounds the amount of data read from an image source
+// TODO: make image size cap customiseable (?)
 const maxImageSize = 10 << 20 // 10 MiB
 
-// limitedReader reads at most maxImageSize bytes and closes the underlying
-// source when done
+// reads at most maxImageSize bytes, then closes the underlying source
 type limitedReader struct {
 	io.Reader
 	io.Closer
 }
 
 func imageFromDestination(dest string) (io.ReadCloser, error) {
-	if strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://") {
-		client := http.Client{
-			Timeout: 5 * time.Second,
-		}
+	client := http.Client{
+		Timeout: 5 * time.Second,
+	}
 
+	if strings.HasPrefix(dest, "http://") || strings.HasPrefix(dest, "https://") {
 		res, err := client.Get(dest)
 		if err != nil {
 			return nil, err
@@ -1000,20 +1249,28 @@ func removeLineBreak(text string) string {
 	return strings.Join(lines, " ")
 }
 
-func shouldCleanText(node ast.Node) bool {
-	for node != nil {
-		switch node.(type) {
-		case *ast.BlockQuote:
-			return false
-
-		case *ast.Heading, *ast.Image, *ast.Link,
-			*ast.TableCell, *ast.Document, *ast.ListItem:
-			return true
-		}
-
-		node = node.GetParent()
+func accumulateSegments(lines *mdtext.Segments, source []byte) string {
+	var builder strings.Builder
+	l := lines.Len()
+	for i := 0; i < l; i++ {
+		line := lines.At(i)
+		builder.Write(line.Value(source))
 	}
+	return builder.String()
+}
 
-	// default to cleaning text rather than panicking on new AST node types
-	return true
+func isLinkRefDefinition(node ast.Node) bool {
+	// Don't ask me why but somehow the parser return an empty
+	// TextBlock when a Link reference definition block happen.
+
+	// Yes, this makes me sad as well
+
+	tb, ok := node.(*ast.TextBlock)
+
+	if ok && tb.Lines().Len() == 0 &&
+		node.Parent() != nil &&
+		node.Parent().Kind() == ast.KindDocument {
+		return true
+	}
+	return false
 }

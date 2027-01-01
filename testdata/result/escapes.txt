@@ -1,0 +1,24 @@
+    Inline escapes: prered text.
+
+    ╔══════════════════════════════════╗
+    ║ Heading with bold escape inside  ║
+    ╚══════════════════════════════════╝
+
+    Some [44;3mcode with background inside[0m.
+
+    [32;1m┃ [0m[1m[32mpackage[0m main
+    [32;1m┃ [0m[1m[32mfunc[0m [1m[34mmain[0m() {}
+
+    A [link][1] and ![img][2]
+
+    [1]: https://escape.example
+    [2]: /nonexistent/img.png "title
+    italic"
+
+    ┌──────────────┬─────┐
+    │Cell underline│Other│
+    ╞══════════════╪═════╡
+    │colored       │data │
+    └──────────────┴─────┘
+    html text with escape inside and osc
+

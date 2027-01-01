@@ -1,10 +1,11 @@
 package markdown
 
 import (
+	"fmt"
 	"io"
 	"strings"
 
-	"github.com/MichaelMure/go-term-text"
+	text "github.com/MichaelMure/go-term-text"
 )
 
 const minColumnCompactedWidth = 5
@@ -44,6 +45,9 @@ func (tr *tableRenderer) NextBodyRow() {
 }
 
 func (tr *tableRenderer) AddBodyCell(content string, alignement CellAlign) {
+	if len(tr.body) == 0 {
+		tr.NextBodyRow()
+	}
 	row := tr.body[len(tr.body)-1]
 	row = append(row, tableCell{
 		content:   content,
@@ -90,6 +94,11 @@ func (tr *tableRenderer) Render(w io.Writer, leftPad int, lineWidth int) {
 	columnWidths, truncated := tr.columnWidths(lineWidth - leftPad)
 	pad := strings.Repeat(" ", leftPad)
 
+	if len(columnWidths) == 0 {
+		tr.renderPlain(w, pad, lineWidth)
+		return
+	}
+
 	drawTopLine(w, pad, columnWidths, truncated)
 
 	drawRow(w, pad, tr.header, columnWidths, truncated)
@@ -104,6 +113,25 @@ func (tr *tableRenderer) Render(w io.Writer, leftPad int, lineWidth int) {
 	}
 
 	drawBottomLine(w, pad, columnWidths, truncated)
+}
+
+func (tr *tableRenderer) renderPlain(w io.Writer, pad string, lineWidth int) {
+	rows := [][]tableCell{tr.header}
+	rows = append(rows, tr.body...)
+
+	for _, row := range rows {
+		parts := make([]string, 0, len(row))
+		for _, cell := range row {
+			if cell.content != "" {
+				parts = append(parts, cell.content)
+			}
+		}
+		if len(parts) == 0 {
+			continue
+		}
+		out, _ := text.WrapWithPad(strings.Join(parts, " "), lineWidth, pad)
+		_, _ = fmt.Fprintln(w, out)
+	}
 }
 
 func (tr *tableRenderer) columnWidths(lineWidth int) (widths []int, truncated bool) {
@@ -298,7 +326,7 @@ func drawRow(w io.Writer, pad string, cells []tableCell, columnWidths []int, tru
 				switch cells[j].alignment {
 				case CellAlignLeft:
 					_, _ = w.Write([]byte(formatting[j].FormatString()))
-					// accumulate the formatting
+
 					formatting[j].Witness(trimmed)
 					_, _ = w.Write([]byte(trimmed))
 					_, _ = w.Write([]byte(formatting[j].ResetString()))
@@ -308,7 +336,7 @@ func drawRow(w io.Writer, pad string, cells []tableCell, columnWidths []int, tru
 					spaces := width - text.Len(trimmed)
 					_, _ = w.Write([]byte(strings.Repeat(" ", spaces/2)))
 					_, _ = w.Write([]byte(formatting[j].FormatString()))
-					// accumulate the formatting
+
 					formatting[j].Witness(trimmed)
 					_, _ = w.Write([]byte(trimmed))
 					_, _ = w.Write([]byte(formatting[j].ResetString()))
@@ -317,7 +345,7 @@ func drawRow(w io.Writer, pad string, cells []tableCell, columnWidths []int, tru
 				case CellAlignRight:
 					_, _ = w.Write([]byte(strings.Repeat(" ", width-text.Len(trimmed))))
 					_, _ = w.Write([]byte(formatting[j].FormatString()))
-					// accumulate the formatting
+
 					formatting[j].Witness(trimmed)
 					_, _ = w.Write([]byte(trimmed))
 					_, _ = w.Write([]byte(formatting[j].ResetString()))

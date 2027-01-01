@@ -1,18 +1,24 @@
-    Link: [http://example.com/]([34mhttp://e[0m
-    [34mxample.com/[0m).
+    Link: [http://example.com/][1].
 
-    With an ampersand: [http://example.c
-    om/?foo=1&bar=2]([34mhttp://example.com/[0m
-    [34m?foo=1&bar=2[0m)
+    [1]: http://example.com/
+
+    With an ampersand:
+    [http://example.com/?foo=1&bar=2][2]
+
+    [2]: http://example.com/?foo=1&bar=2
+
     [32m• [0mIn a list?
-    [32m• [0m[http://example.com/]([34mhttp://examp[0m
-      [34mle.com/[0m)
+    [32m• [0m[http://example.com/][3]
     [32m• [0mIt should.
 
-    [32;1m┃ [0mBlockquoted: [http://example.com/]
-    [32;1m┃ [0m([34mhttp://example.com/[0m)
+    [3]: http://example.com/
+
+    [32;1m┃ [0mBlockquoted:
+    [32;1m┃ [0m[http://example.com/][4]
+
+    [4]: http://example.com/
+
     Auto-links should not occur here:
     [44;3m<http://example.com/>[0m
 
     [32;1m┃ [0mor here: <http://example.com/>
-
