@@ -9,7 +9,7 @@ require (
 	github.com/alecthomas/chroma v0.10.0
 	github.com/eliukblau/pixterm v1.3.1
 	github.com/fatih/color v1.13.0
-	github.com/kyokomi/emoji/v2 v2.2.14
+	github.com/kyokomi/emoji/v2 v2.2.15
 	github.com/stretchr/testify v1.12.1
 	github.com/yuin/goldmark v1.8.8
 	golang.org/x/net v0.65.0
